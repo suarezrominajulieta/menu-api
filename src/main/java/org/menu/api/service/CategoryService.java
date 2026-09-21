@@ -71,6 +71,7 @@ public class CategoryService {
             for (FoodPicture picture : food.getPictures()) {
                 storage.delete(picture.getFileName());
             }
+            storage.delete(food.getAllergenSheetFileName());
         }
         storage.delete(category.getIconFileName());
         repository.delete(category);

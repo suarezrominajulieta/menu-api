@@ -6,7 +6,7 @@ benchmark ([chayxana/Restaurant-App](https://github.com/chayxana/Restaurant-App)
 The project is a case study for research on REST API fuzzing. Two things are being
 measured, and everything else in here exists to support them:
 
-- **`multipart/form-data`.** Six endpoints take multipart bodies between them, covering
+- **`multipart/form-data`.** Seven endpoints take multipart bodies between them, covering
   primitive parts, file parts, array-of-file parts and an object part sent as its own
   `application/json` section, plus per-part content types declared through the schema's
   `encoding` block. Behind them sits one validation table where **every way of getting an
@@ -67,6 +67,7 @@ Swagger UI is at `/swagger-ui.html`, and `/` redirects there.
 | `POST` | `/api/v1/Foods/{id}/picture` | 201, 400, 403, 404, 413, 415, 422 |
 | `POST` | `/api/v1/Foods/{id}/pictures/batch` | 200, 400, 403, 404, 409, 413, 415, 422 |
 | `POST` | `/api/v1/Foods/import` | 200, 400, 403, 409, 413, 415, 422 |
+| `POST` | `/api/v1/Foods/{id}/allergens` | 200, 400, 403, 404, 413, 415, 422 |
 | `GET` | `/api/v1/FoodPictures/{id}` | 200, 404 |
 | `PATCH` | `/api/v1/FoodPictures/{id}` | 200, 400, 403, 404, 409, 422 |
 | `DELETE` | `/api/v1/FoodPictures/{id}` | 204, 404 |
@@ -82,7 +83,7 @@ to the Swagger UI, not an operation.
 
 ## What was ported, and what is new
 
-Twenty-five routes in total: **fourteen carried over** from the .NET original and **eleven
+Twenty-six routes in total: **fourteen carried over** from the .NET original and **twelve
 added**. Nothing the original had was dropped.
 
 ### The fourteen that were already there
@@ -110,7 +111,7 @@ status code, and the reasons for those are in
 [the divergence table](#where-this-diverges-from-the-net-original). #14 is the one route
 missing from `openapi.json`: it is a redirect, not an operation.
 
-### The eleven that are new
+### The twelve that are new
 
 **JSON Patch (3).** None of this existed:
 
@@ -120,7 +121,7 @@ missing from `openapi.json`: it is a redirect, not an operation.
 | `PATCH` | `/api/v1/Foods/{id}` |
 | `PATCH` | `/api/v1/FoodPictures/{id}` |
 
-**Multipart (5).** The original had `UploadFoodImage` and nothing else:
+**Multipart (6).** The original had `UploadFoodImage` and nothing else:
 
 | Method | Path | What it exercises |
 |---|---|---|
@@ -129,6 +130,7 @@ missing from `openapi.json`: it is a redirect, not an operation.
 | `POST` | `/api/v1/Categories/{id}/icon` | a part content type pinned to `image/png` |
 | `POST` | `/api/v1/Foods/import` | a `text/csv` part next to a boolean part |
 | `PUT` | `/api/v1/FoodPictures/{id}/content` | a multipart body on a **PUT**, not a POST |
+| `POST` | `/api/v1/Foods/{id}/allergens` | a PDF part pinned to `application/pdf`, with an ASCII signature |
 
 **FoodPictures (2).**
 
@@ -151,7 +153,7 @@ same place.
 |---|---|
 | `GET` | `/api/v1/Currency/{code}` |
 
-The most interesting of the eleven, because the logic was already written.
+The most interesting of the twelve, because the logic was already written.
 `CurrencyProvider.GetByCode()` was there and was already case insensitive, and no
 controller ever called it. This gives it a URL, and nothing more: a 200/404 pair out of
 code that was already in the repository.
@@ -166,11 +168,53 @@ code that was already in the repository.
 | 4 | `POST /Categories/{id}/icon` | A file part whose content type is pinned to `image/png` by `encoding.icon.contentType`. |
 | 5 | `POST /Foods/import` | A `text/csv` file part next to a **boolean** part, in front of a real parser. |
 | 6 | `PUT /FoodPictures/{id}/content` | A multipart body on a **PUT**, to catch a client wired only to POST. |
+| 7 | `POST /Foods/{id}/allergens` | A PDF part pinned to `application/pdf`. The twin of 4 — see below. |
 
 Endpoint 3 refuses a request whose caption count does not match its file count, and that
 branch is only reachable when the JSON part really did arrive as JSON. Endpoint 5 parses
 the CSV for real and, with `dryRun=true`, walks every branch of the parser while storing
 nothing.
+
+### Endpoints 4 and 7: telling text from bytes
+
+A client that renders each part to a `String` and sends the body as text cannot deliver every
+byte. Java strings hold characters, and Jersey encodes a `String` entity as UTF-8 whenever the
+`Content-Type` carries no `charset` — which a multipart `Content-Type` never does. Any byte
+from `0x80` up turns into two on the wire. For the signatures checked here that splits cleanly:
+
+| Format | Signature | Sent as UTF-8 text | Survives |
+|---|---|---|---|
+| PNG | `89 50 4E 47` | `C2 89 50 4E 47` | no |
+| JPEG | `FF D8 FF` | `C3 BF C3 98 C3 BF` | no |
+| GIF | `47 49 46 38` (`GIF8`) | unchanged | yes |
+| WEBP | `52 49 46 46` (`RIFF`) | unchanged | yes |
+| PDF | `25 50 44 46 2D` (`%PDF-`) | unchanged | yes |
+
+So endpoint 4 — a category icon pinned to `image/png` — **can never succeed** for such a
+client, however clever its content generation. Endpoint 7 is the same shape of request with
+the one difference that matters: a pinned content type, a signature check, and a signature that
+is plain ASCII. Its trailer check, `%%EOF` near the end, is ASCII too. Measured here, over
+HTTP:
+
+| | 4: icon (PNG) | 7: allergens (PDF) |
+|---|---|---|
+| Real bytes | 200 | 200 |
+| Rendered as a UTF-8 `String` | **422** | **200** |
+
+Read together, the two answer a question neither answers alone:
+
+| 4 | 7 | What the client is doing |
+|---|---|---|
+| never 200 | never 200 | Not producing valid signatures at all |
+| never 200 | 200 | Producing them, but sending binary parts as text |
+| 200 | 200 | Sending real bytes |
+
+The GIF and WEBP paths on the picture endpoints make the same point, but mixed into one list
+of accepted types on one endpoint. Here it is isolated to a single variable. The CSV import
+cannot do this job: a CSV has no signature to check.
+
+`AllergenSheetTest.textEncodedBodiesTellThemApart` pins the property down, so it cannot
+quietly stop being true.
 
 ### The validation table
 
@@ -315,6 +359,7 @@ new is a separate question, answered in
 | `FoodPictureDto` maps back by storing the whole `filePath` as the file name | The `/pictures/` prefix is stripped on the way in | The original round trip kept prefixing itself |
 | `Category.ShortName` is `[NotMapped]` and in no DTO | Dropped | It was never reachable |
 | No icon on a category | `iconPath`, set by endpoint 4 | Without it the icon upload has no observable effect |
+| No allergen sheet on a dish | `allergenSheetPath`, set by endpoint 7 | The same reason |
 | `FoodPictureDto` is `{id, filePath}` only | `GET`/`PATCH /FoodPictures/{id}` answer with the fuller record | `{id, filePath}` is entirely server-owned, which would leave the PATCH endpoint nothing to patch |
 
 The 20 `.jpg` files the original shipped under `wwwroot/pictures/` are **not** carried
@@ -327,7 +372,7 @@ written; nothing in this API serves those bytes back, so nothing depends on them
 mvn test
 ```
 
-117 tests: integration tests over `MockMvc` with at least one per row of both tables above,
+132 tests: integration tests over `MockMvc` with at least one per row of both tables above,
 plus `FileStorageServiceTest`, which drives the storage budget directly rather than through
 thousands of requests. They are the safety net and they also document the contract.
 

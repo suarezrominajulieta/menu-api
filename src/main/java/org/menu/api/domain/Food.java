@@ -38,6 +38,9 @@ public class Food {
 
     private String currency;
 
+    /** Stored name of the allergen sheet uploaded through /api/v1/Foods/{id}/allergens. */
+    private String allergenSheetFileName;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "category_id")
     private Category category;
@@ -97,6 +100,14 @@ public class Food {
 
     public void setCurrency(String currency) {
         this.currency = currency;
+    }
+
+    public String getAllergenSheetFileName() {
+        return allergenSheetFileName;
+    }
+
+    public void setAllergenSheetFileName(String allergenSheetFileName) {
+        this.allergenSheetFileName = allergenSheetFileName;
     }
 
     public Category getCategory() {

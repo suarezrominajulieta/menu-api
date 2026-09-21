@@ -27,6 +27,12 @@ public class FileValidationService {
     public static final int MAX_FILES_PER_REQUEST = 10;
     public static final int MAX_FILENAME_LENGTH = 255;
 
+    private static final byte[] PDF_TRAILER =
+            "%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
+    /** Real PDFs often end in a newline or two after the trailer, so look a little way back. */
+    private static final int PDF_TRAILER_WINDOW = 1024;
+
     private static final Set<String> ALLOWED_EXTENSIONS =
             Set.of("jpg", "jpeg", "png", "gif", "webp");
 
@@ -38,28 +44,7 @@ public class FileValidationService {
      * name says comes before what the bytes say.
      */
     public void validate(MultipartFile file, String partName) {
-        requirePresent(file, partName);
-
-        String originalName = file.getOriginalFilename();
-        if (originalName == null || originalName.isBlank()) {
-            // Spring only treats a part as a file when Content-Disposition carries a filename.
-            // Without one the part arrives as an ordinary form field, and this is where that
-            // shows up.
-            throw new InvalidRequestException(
-                    "part " + partName + " arrived without a filename, so it is a form field "
-                            + "rather than a file");
-        }
-        if (originalName.length() > MAX_FILENAME_LENGTH) {
-            throw new InvalidRequestException(
-                    "filename is longer than " + MAX_FILENAME_LENGTH + " characters");
-        }
-        if (hasControlCharacters(originalName)) {
-            throw new InvalidRequestException("filename contains a control character or a null byte");
-        }
-        if (looksLikeTraversal(originalName)) {
-            // Rejected here, and never used to build a path either: see FileStorageService.
-            throw new ForbiddenFieldException("filename may not contain a path");
-        }
+        String originalName = checkName(file, partName);
 
         String extension = extensionOf(originalName);
         if (extension == null) {
@@ -119,24 +104,7 @@ public class FileValidationService {
      * the name and the size apply; what the bytes have to look like is the caller's business.
      */
     public void validateNonImage(MultipartFile file, String partName, Set<String> extensions) {
-        requirePresent(file, partName);
-
-        String originalName = file.getOriginalFilename();
-        if (originalName == null || originalName.isBlank()) {
-            throw new InvalidRequestException(
-                    "part " + partName + " arrived without a filename, so it is a form field "
-                            + "rather than a file");
-        }
-        if (originalName.length() > MAX_FILENAME_LENGTH) {
-            throw new InvalidRequestException(
-                    "filename is longer than " + MAX_FILENAME_LENGTH + " characters");
-        }
-        if (hasControlCharacters(originalName)) {
-            throw new InvalidRequestException("filename contains a control character or a null byte");
-        }
-        if (looksLikeTraversal(originalName)) {
-            throw new ForbiddenFieldException("filename may not contain a path");
-        }
+        String originalName = checkName(file, partName);
         String extension = extensionOf(originalName);
         if (extension == null || !extensions.contains(extension)) {
             throw new UnsupportedFileException(
@@ -151,6 +119,44 @@ public class FileValidationService {
         }
     }
 
+    /**
+     * A PDF part: the name rules every upload gets, then what the bytes have to look like.
+     *
+     * <p>Both byte checks are ASCII on purpose. {@code %PDF-} at the start and {@code %%EOF} near
+     * the end survive being carried through a UTF-8 {@code String}, where a PNG's {@code 0x89}
+     * or a JPEG's {@code 0xFF} do not. So this endpoint and the PNG icon endpoint make a pair:
+     * the same shape of request, one signature that survives text encoding and one that cannot.
+     * A client that clears this one and never the other is sending binary parts as text.
+     */
+    public void validatePdf(MultipartFile file, String partName) {
+        String originalName = checkName(file, partName);
+
+        String extension = extensionOf(originalName);
+        if (!"pdf".equals(extension)) {
+            throw new UnsupportedFileException("part " + partName + " has to be a .pdf file");
+        }
+        if (hasDoubleExtension(originalName)) {
+            throw new UnsupportedFileException(
+                    "filename carries more than one extension, which is not accepted");
+        }
+        if (file.getSize() == 0) {
+            throw new InvalidRequestException("part " + partName + " is empty");
+        }
+        if (file.getSize() > MAX_FILE_BYTES) {
+            throw new PayloadTooLargeException(
+                    "file is larger than the " + MAX_FILE_BYTES + " byte limit");
+        }
+        if (!startsWith(head(file, 5), 0x25, 0x50, 0x44, 0x46, 0x2D)) {
+            throw new UnprocessableEntityException("the file does not start with a PDF header");
+        }
+        // The deeper branch: anything can open with five right bytes, but only a document that
+        // was written through to the end carries the trailer.
+        if (!tailContains(file, PDF_TRAILER, PDF_TRAILER_WINDOW)) {
+            throw new UnprocessableEntityException(
+                    "the file has a PDF header but no %%EOF trailer, so it is not a whole document");
+        }
+    }
+
     /** The content type the part itself declared, for endpoints that pin it. */
     public void requireContentType(MultipartFile file, String partName, String expected) {
         String actual = file.getContentType();
@@ -158,6 +164,36 @@ public class FileValidationService {
             throw new UnsupportedFileException(
                     "part " + partName + " has to arrive as " + expected + ", not " + actual);
         }
+    }
+
+    /**
+     * The rules about the name that every upload shares, whatever it is meant to contain.
+     * Answers with the name, now known to be safe to look at further.
+     */
+    private String checkName(MultipartFile file, String partName) {
+        requirePresent(file, partName);
+
+        String originalName = file.getOriginalFilename();
+        if (originalName == null || originalName.isBlank()) {
+            // Spring only treats a part as a file when Content-Disposition carries a filename.
+            // Without one the part arrives as an ordinary form field, and this is where that
+            // shows up.
+            throw new InvalidRequestException(
+                    "part " + partName + " arrived without a filename, so it is a form field "
+                            + "rather than a file");
+        }
+        if (originalName.length() > MAX_FILENAME_LENGTH) {
+            throw new InvalidRequestException(
+                    "filename is longer than " + MAX_FILENAME_LENGTH + " characters");
+        }
+        if (hasControlCharacters(originalName)) {
+            throw new InvalidRequestException("filename contains a control character or a null byte");
+        }
+        if (looksLikeTraversal(originalName)) {
+            // Rejected here, and never used to build a path either: see FileStorageService.
+            throw new ForbiddenFieldException("filename may not contain a path");
+        }
+        return originalName;
     }
 
     private void requirePresent(MultipartFile file, String partName) {
@@ -235,6 +271,27 @@ public class FileValidationService {
             // can provoke, so this is a genuine fault and travels as one.
             throw new UncheckedIOException(e);
         }
+    }
+
+    /** Whether {@code needle} appears within the last {@code window} bytes of the part. */
+    private static boolean tailContains(MultipartFile file, byte[] needle, int window) {
+        byte[] all;
+        try {
+            all = file.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        int from = Math.max(0, all.length - window);
+        outer:
+        for (int i = all.length - needle.length; i >= from; i--) {
+            for (int j = 0; j < needle.length; j++) {
+                if (all[i + j] != needle[j]) {
+                    continue outer;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     private static boolean startsWith(byte[] head, int... expected) {

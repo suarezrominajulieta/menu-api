@@ -1178,6 +1178,124 @@
         }
       }
     },
+    "/api/v1/Foods/{id}/allergens": {
+      "post": {
+        "tags": [
+          "Foods"
+        ],
+        "summary": "Upload the allergen sheet of a dish, as a PDF",
+        "description": "One file part pinned to application/pdf by the encoding block. It has to start with %PDF- and carry a %%EOF trailer near the end; a second upload replaces the first. Its twin is the category icon: same shape, but that one wants a PNG, whose signature a text-encoded body cannot carry and this one's can.",
+        "operationId": "uploadAllergenSheet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AllergenSheetForm"
+              },
+              "encoding": {
+                "sheet": {
+                  "contentType": "application/pdf"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The dish, with allergenSheetPath set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The sheet part is missing, empty or nameless",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The filename carries a path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No dish with that id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The sheet is too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The sheet part did not arrive as application/pdf, or is not a .pdf file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No PDF header, or a header with no trailer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Method not supported on this path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/Foods/import": {
       "post": {
         "tags": [
@@ -2094,6 +2212,11 @@
             "items": {
               "$ref": "#/components/schemas/FoodPictureDto"
             }
+          },
+          "allergenSheetPath": {
+            "type": "string",
+            "description": "Public path of the allergen sheet. Read only; set by the PDF upload.",
+            "example": "/pictures/1700000000000_...-allergens.pdf"
           }
         },
         "description": "A dish on the menu"
@@ -2281,6 +2404,20 @@
           }
         },
         "description": "One picture, with optional caption and ordering"
+      },
+      "AllergenSheetForm": {
+        "required": [
+          "sheet"
+        ],
+        "type": "object",
+        "properties": {
+          "sheet": {
+            "type": "string",
+            "description": "A PDF: starts with %PDF- and ends with a %%EOF trailer",
+            "format": "binary"
+          }
+        },
+        "description": "The allergen sheet of a dish, as a PDF"
       },
       "FoodsImportForm": {
         "required": [

@@ -11,6 +11,7 @@ import org.menu.api.repository.FoodRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -28,17 +29,20 @@ public class FoodService {
     private final CategoryRepository categoryRepository;
     private final CurrencyProvider currencies;
     private final FileStorageService storage;
+    private final FileValidationService validation;
     private final ModelsMapper mapper;
 
     public FoodService(FoodRepository repository,
                        CategoryRepository categoryRepository,
                        CurrencyProvider currencies,
                        FileStorageService storage,
+                       FileValidationService validation,
                        ModelsMapper mapper) {
         this.repository = repository;
         this.categoryRepository = categoryRepository;
         this.currencies = currencies;
         this.storage = storage;
+        this.validation = validation;
         this.mapper = mapper;
     }
 
@@ -134,7 +138,28 @@ public class FoodService {
         for (FoodPicture picture : food.getPictures()) {
             storage.delete(picture.getFileName());
         }
+        storage.delete(food.getAllergenSheetFileName());
         repository.delete(food);
+    }
+
+    /**
+     * {@code POST /api/v1/Foods/{id}/allergens}: a PDF part whose content type the schema pins
+     * to application/pdf. A second upload replaces the first.
+     *
+     * <p>The checks run in the same order as the PNG icon of a category - dish, then content
+     * type, then name, then bytes - so that the two endpoints differ in exactly one thing: whether
+     * the signature they want can survive being sent as text. See
+     * {@link FileValidationService#validatePdf}.
+     */
+    public FoodDto setAllergenSheet(UUID id, MultipartFile sheet) {
+        Food food = get(id);
+        validation.requireContentType(sheet, "sheet", "application/pdf");
+        validation.validatePdf(sheet, "sheet");
+
+        String previous = food.getAllergenSheetFileName();
+        food.setAllergenSheetFileName(storage.store(sheet));
+        storage.delete(previous);
+        return mapper.toDto(repository.save(food));
     }
 
     /**

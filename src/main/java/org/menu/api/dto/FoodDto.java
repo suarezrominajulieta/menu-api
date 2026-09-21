@@ -41,6 +41,10 @@ public class FoodDto {
     @Schema(description = "Pictures to detach, honoured on PUT only")
     private List<FoodPictureDto> deletedPictures;
 
+    @Schema(description = "Public path of the allergen sheet. Read only; set by the PDF upload.",
+            example = "/pictures/1700000000000_...-allergens.pdf")
+    private String allergenSheetPath;
+
     public UUID getId() {
         return id;
     }
@@ -119,5 +123,13 @@ public class FoodDto {
 
     public void setDeletedPictures(List<FoodPictureDto> deletedPictures) {
         this.deletedPictures = deletedPictures;
+    }
+
+    public String getAllergenSheetPath() {
+        return allergenSheetPath;
+    }
+
+    public void setAllergenSheetPath(String allergenSheetPath) {
+        this.allergenSheetPath = allergenSheetPath;
     }
 }

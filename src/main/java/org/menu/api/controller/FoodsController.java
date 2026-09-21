@@ -18,6 +18,7 @@ import org.menu.api.dto.FoodPictureDetailDto;
 import org.menu.api.dto.JsonPatchOperationDto;
 import org.menu.api.dto.PictureMetadataDto;
 import org.menu.api.dto.UploadResultDto;
+import org.menu.api.dto.form.AllergenSheetForm;
 import org.menu.api.dto.form.BatchPicturesForm;
 import org.menu.api.dto.form.FoodsImportForm;
 import org.menu.api.dto.form.SinglePictureForm;
@@ -58,7 +59,7 @@ public class FoodsController {
      * disagree.
      */
     private static final Set<String> IMMUTABLE =
-            Set.of("id", "pictures", "category", "deletedPictures");
+            Set.of("id", "pictures", "category", "deletedPictures", "allergenSheetPath");
 
     private final FoodService service;
     private final FoodPictureService pictures;
@@ -331,5 +332,36 @@ public class FoodsController {
         return imports.importFrom(
                 MultipartParts.requireFile(request, "csv"),
                 MultipartParts.bool(request, "dryRun", false));
+    }
+
+    @PostMapping(path = "/{id}/allergens", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload the allergen sheet of a dish, as a PDF",
+            description = """
+                    One file part pinned to application/pdf by the encoding block. It has to start \
+                    with %PDF- and carry a %%EOF trailer near the end; a second upload replaces the \
+                    first. Its twin is the category icon: same shape, but that one wants a PNG, \
+                    whose signature a text-encoded body cannot carry and this one's can.""")
+    @ApiResponse(responseCode = "200", description = "The dish, with allergenSheetPath set")
+    @ApiResponse(responseCode = "400", description = "The sheet part is missing, empty or nameless",
+            content = @Content(schema = @Schema(implementation = ErrorDto.class)))
+    @ApiResponse(responseCode = "403", description = "The filename carries a path",
+            content = @Content(schema = @Schema(implementation = ErrorDto.class)))
+    @ApiResponse(responseCode = "404", description = "No dish with that id",
+            content = @Content(schema = @Schema(implementation = ErrorDto.class)))
+    @ApiResponse(responseCode = "413", description = "The sheet is too large",
+            content = @Content(schema = @Schema(implementation = ErrorDto.class)))
+    @ApiResponse(responseCode = "415", description = "The sheet part did not arrive as "
+            + "application/pdf, or is not a .pdf file",
+            content = @Content(schema = @Schema(implementation = ErrorDto.class)))
+    @ApiResponse(responseCode = "422", description = "No PDF header, or a header with no trailer",
+            content = @Content(schema = @Schema(implementation = ErrorDto.class)))
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            required = true,
+            content = @Content(
+                    mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+                    schema = @Schema(implementation = AllergenSheetForm.class),
+                    encoding = @Encoding(name = "sheet", contentType = "application/pdf")))
+    public FoodDto uploadAllergenSheet(@PathVariable UUID id, MultipartHttpServletRequest request) {
+        return service.setAllergenSheet(id, MultipartParts.requireFile(request, "sheet"));
     }
 }

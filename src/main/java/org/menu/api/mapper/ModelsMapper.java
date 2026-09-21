@@ -73,6 +73,9 @@ public class ModelsMapper {
         dto.setCategory(toDto(food.getCategory()));
         dto.setCategoryId(food.getCategoryId());
         dto.setPictures(food.getPictures().stream().map(this::toDto).toList());
+        dto.setAllergenSheetPath(food.getAllergenSheetFileName() == null
+                ? null
+                : PICTURES_PREFIX + food.getAllergenSheetFileName());
         return dto;
     }
 
