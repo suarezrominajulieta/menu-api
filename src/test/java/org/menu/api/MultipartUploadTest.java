@@ -417,6 +417,91 @@ class MultipartUploadTest extends MenuApiTestBase {
         }
     }
 
+    // ----- how many a dish may keep ------------------------------------------------------------
+
+    @Nested
+    class PicturesPerDish {
+
+        /** Matches menu.pictures.max-per-food, which the tests leave at its default. */
+        private static final int CAP = 25;
+
+        @Test
+        @DisplayName("a dish keeps at most the cap, and keeps the newest")
+        void oldestGo() throws Exception {
+            UUID foodId = aDish();
+            String lastName = null;
+            for (int i = 0; i < CAP + 12; i++) {
+                lastName = "shot" + i + ".png";
+                mvc.perform(multipart("/api/v1/Foods/{id}/picture", foodId)
+                                .file(pngPart("file", lastName)))
+                        .andExpect(status().isCreated());
+            }
+
+            mvc.perform(get("/api/v1/Foods/{id}", foodId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.pictures.length()").value(CAP));
+
+            // The newest upload is never the one evicted.
+            String stored = lastName;
+            mvc.perform(get("/api/v1/Foods/{id}", foodId))
+                    .andExpect(jsonPath("$.pictures[" + (CAP - 1) + "].filePath")
+                            .value(org.hamcrest.Matchers.containsString(
+                                    stored.replace(".png", ""))));
+        }
+
+        @Test
+        @DisplayName("a batch that overshoots the cap in one request is trimmed too")
+        void batchIsTrimmed() throws Exception {
+            UUID foodId = aDish();
+            for (int round = 0; round < 4; round++) {
+                var builder = multipart("/api/v1/Foods/UploadFoodImage");
+                for (int i = 0; i < 10; i++) {
+                    builder = builder.file(pngPart("files", "r" + round + "n" + i + ".png"));
+                }
+                mvc.perform(builder.param("foodId", foodId.toString()))
+                        .andExpect(status().isOk());
+            }
+
+            mvc.perform(get("/api/v1/Foods/{id}", foodId))
+                    .andExpect(jsonPath("$.pictures.length()").value(CAP));
+        }
+
+        @Test
+        @DisplayName("an evicted picture is gone from its own endpoint as well")
+        void evictedRowIsDeleted() throws Exception {
+            UUID foodId = aDish();
+            UUID first = attachPicture(foodId);
+            mvc.perform(get("/api/v1/FoodPictures/{id}", first)).andExpect(status().isOk());
+
+            for (int i = 0; i < CAP; i++) {
+                mvc.perform(multipart("/api/v1/Foods/{id}/picture", foodId)
+                                .file(pngPart("file", "push" + i + ".png")))
+                        .andExpect(status().isCreated());
+            }
+
+            mvc.perform(get("/api/v1/FoodPictures/{id}", first))
+                    .andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("pictures come back oldest first, not in whatever order the database likes")
+        void orderIsDefined() throws Exception {
+            UUID foodId = aDish();
+            for (int i = 0; i < 5; i++) {
+                mvc.perform(multipart("/api/v1/Foods/{id}/picture", foodId)
+                                .file(pngPart("file", "n" + i + ".png"))
+                                .param("caption", "c" + i))
+                        .andExpect(status().isCreated());
+            }
+
+            mvc.perform(get("/api/v1/Foods/{id}", foodId))
+                    .andExpect(jsonPath("$.pictures[0].filePath")
+                            .value(org.hamcrest.Matchers.containsString("n0")))
+                    .andExpect(jsonPath("$.pictures[4].filePath")
+                            .value(org.hamcrest.Matchers.containsString("n4")));
+        }
+    }
+
     // ----- the validation table --------------------------------------------------------------
 
     @Nested
@@ -474,10 +559,37 @@ class MultipartUploadTest extends MenuApiTestBase {
         @Test
         @DisplayName("a double extension is 415")
         void doubleExtension() throws Exception {
+            // The last extension is what decides the type, so shell.png.jsp is already caught by
+            // the allowed-extension rule above. This branch is the other spelling of the trick:
+            // an acceptable extension on the outside with something else hidden behind it.
+            mvc.perform(upload(aDish())
+                            .file(new MockMultipartFile("file", "shell.jsp.png", "image/png",
+                                    png())))
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpect(jsonPath("$.message")
+                            .value(org.hamcrest.Matchers.containsString("more than one extension")));
+        }
+
+        @Test
+        @DisplayName("the other spelling, shell.png.jsp, is 415 through the extension list")
+        void trailingForbiddenExtension() throws Exception {
             mvc.perform(upload(aDish())
                             .file(new MockMultipartFile("file", "shell.png.jsp", "image/png",
                                     png())))
-                    .andExpect(status().isUnsupportedMediaType());
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpect(jsonPath("$.message")
+                            .value(org.hamcrest.Matchers.containsString("accepted image extensions")));
+        }
+
+        @Test
+        @DisplayName("an ordinary name with a dot in it is still accepted")
+        void dottedNameIsFine() throws Exception {
+            // The rule only fires when what precedes the last dot reads as an extension too, so
+            // a name like this one is not mistaken for the trick above.
+            mvc.perform(upload(aDish())
+                            .file(new MockMultipartFile("file", "creme.brulee.png", "image/png",
+                                    png())))
+                    .andExpect(status().isCreated());
         }
 
         @Test

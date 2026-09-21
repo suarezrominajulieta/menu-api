@@ -31,9 +31,9 @@ java -jar target/menu-api-sut.jar
 
 The app listens on port 8080; `--server.port=0` picks an ephemeral one. Everything is
 stored in an in-memory H2 database created at startup and dropped at shutdown, and the H2
-console is disabled. Uploaded files go to `./pictures`, which is created on demand and
-configurable through `menu.pictures.path`; a disk that will not take a file is a `500`,
-and the application stays up.
+console is disabled. Uploaded files go under the system temp directory, in a store that is
+deliberately bounded — see [Where the files go](#where-the-files-go-and-why-the-store-is-bounded).
+A disk that will not take a file is a `500`, and the application stays up.
 
 `openapi.json` in the repository root is the generated schema, so a black-box run needs
 nothing started. Regenerate it after changing any endpoint:
@@ -77,6 +77,85 @@ Every path also answers `405` to a method it does not have and `415` to a body i
 type it does not take. A `500` is never a documented answer: anything that produces one is
 a fault, which is the point of pointing a fuzzer at this.
 
+That is the whole of `openapi.json`. One further route is not in it: `GET /` is a redirect
+to the Swagger UI, not an operation.
+
+## What was ported, and what is new
+
+Twenty-five routes in total: **fourteen carried over** from the .NET original and **eleven
+added**. Nothing the original had was dropped.
+
+### The fourteen that were already there
+
+| # | Method | Path (here) | Status |
+|---|---|---|---|
+| 1 | `GET` | `/api/v1/Categories` | unchanged |
+| 2 | `GET` | `/api/v1/Categories/{id}` | unchanged (200/**404**, was 204) |
+| 3 | `POST` | `/api/v1/Categories` | unchanged (**201** + `Location`, was 200 with no body) |
+| 4 | `PUT` | `/api/v1/Categories/{id}` | unchanged |
+| 5 | `DELETE` | `/api/v1/Categories/{id}` | unchanged (**204**, was 200) |
+| 6 | `GET` | `/api/v1/Foods?count=&skip=` | **signature changed** — was `/Foods/{count?}/{skip?}` |
+| 7 | `GET` | `/api/v1/Foods/{id}` | unchanged — but **unreachable** before, colliding with #6 |
+| 8 | `POST` | `/api/v1/Foods` | unchanged (201 + `Location`) |
+| 9 | `POST` | `/api/v1/Foods/UploadFoodImage` | **carried over as it stood** — same path, same parts (`files[]` + `foodId`) |
+| 10 | `PUT` | `/api/v1/Foods/{id}` | unchanged, including the 304 and `deletedPictures` |
+| 11 | `DELETE` | `/api/v1/Foods/{id}` | unchanged (204, was 500 through `Entry(null)`) |
+| 12 | `GET` | `/api/v1/Currency` | unchanged, the same 162 currencies |
+| 13 | `GET` | `/Info` | unchanged, `Menu API` as plain text |
+| 14 | `GET` | `/` | unchanged — a redirect; only its target moved, to `/swagger-ui.html` |
+
+Only two changed shape: **#6**, where paging moved into query parameters, and **#14**,
+whose target moved because springdoc serves the UI here. Everything else that differs is a
+status code, and the reasons for those are in
+[the divergence table](#where-this-diverges-from-the-net-original). #14 is the one route
+missing from `openapi.json`: it is a redirect, not an operation.
+
+### The eleven that are new
+
+**JSON Patch (3).** None of this existed:
+
+| Method | Path |
+|---|---|
+| `PATCH` | `/api/v1/Categories/{id}` |
+| `PATCH` | `/api/v1/Foods/{id}` |
+| `PATCH` | `/api/v1/FoodPictures/{id}` |
+
+**Multipart (5).** The original had `UploadFoodImage` and nothing else:
+
+| Method | Path | What it exercises |
+|---|---|---|
+| `POST` | `/api/v1/Foods/{id}/picture` | one file part next to optional primitive parts |
+| `POST` | `/api/v1/Foods/{id}/pictures/batch` | file parts next to an object part, via `encoding.metadata` |
+| `POST` | `/api/v1/Categories/{id}/icon` | a part content type pinned to `image/png` |
+| `POST` | `/api/v1/Foods/import` | a `text/csv` part next to a boolean part |
+| `PUT` | `/api/v1/FoodPictures/{id}/content` | a multipart body on a **PUT**, not a POST |
+
+**FoodPictures (2).**
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/FoodPictures/{id}` |
+| `DELETE` | `/api/v1/FoodPictures/{id}` |
+
+The original had the model, the table, the repository and the service for a picture, but
+**no controller**. `FoodPictureService` was reached from exactly two lines, both inside
+`FoodsController`: the upload, and the `deletedPictures` list of a `PUT`. So a picture had
+an id of its own and no URL of its own. Nothing could be patched, because there was no
+address to aim a `PATCH` at, and deleting one meant resending the whole dish with every one
+of its fields valid. Both of the old ways still work; these two are a shorter road to the
+same place.
+
+**Currency (1).**
+
+| Method | Path |
+|---|---|
+| `GET` | `/api/v1/Currency/{code}` |
+
+The most interesting of the eleven, because the logic was already written.
+`CurrencyProvider.GetByCode()` was there and was already case insensitive, and no
+controller ever called it. This gives it a URL, and nothing more: a 200/404 pair out of
+code that was already in the repository.
+
 ## The multipart endpoints
 
 | # | Endpoint | What it exercises |
@@ -101,8 +180,8 @@ Shared by all six, in `FileValidationService`:
 |---|---|
 | A required part is absent | 400 |
 | The part carries no `filename`, so it arrived as a form field | 400, with a message saying exactly that |
-| Extension outside `.jpg .jpeg .png .gif .webp` | 415 |
-| Double extension, as in `shell.png.jsp` | 415 |
+| Extension outside `.jpg .jpeg .png .gif .webp` (this is what catches `shell.png.jsp`) | 415 |
+| Double extension, as in `shell.jsp.png` | 415 |
 | A path in the `filename`: `../`, `..\`, or absolute | 403 |
 | A control character or null byte in the `filename` | 400 |
 | A `filename` longer than 255 characters | 400 |
@@ -121,6 +200,62 @@ Nothing a client sends is ever used to build a path. A traversing `filename` is 
 **and** the stored name is safe by construction: files land under
 `{timestamp}_{uuid}_{sanitised original}`, and the name the client chose survives only as
 a column. This is a test bench, not a real target.
+
+### Where the files go, and why the store is bounded
+
+An accepted upload is a file on disk. A refused one is not: validation runs before a byte
+is written, so the `422` an upload gets for lying about its magic bytes costs nothing.
+
+That cuts the wrong way as a client gets better. The magic byte rule is the last gate, and
+the only way through it is to emit real PNG, JPEG, GIF or WEBP headers — which is exactly
+the behaviour this bench exists to reward. **The better a client gets at multipart, the
+more of its uploads are accepted, and the faster files pile up.** Measured here: uploads
+near the 5 MB limit are written at roughly 80 MB/s, so a few thousand accepted uploads is
+tens of gigabytes.
+
+Two things make it worse. Nothing would ever remove them — every delete path starts from a
+database row, and the database is in memory, so a restart turns the whole directory into
+orphans no request can reach. And the files are the only state that *does* survive a
+restart, so a campaign's disk usage accumulates across runs.
+
+Hence:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `menu.pictures.path` | `${java.io.tmpdir}/menu-api-pictures` | Keeps a long run from filling the working copy |
+| `menu.pictures.max-files` | 200 | Past this, the oldest file goes |
+| `menu.pictures.max-bytes` | 64 MB | Past this, the same |
+| `menu.pictures.max-per-food` | 25 | Past this, the dish loses its oldest picture — row and file together |
+| `spring.servlet.multipart.file-size-threshold` | 1 MB | Spring Boot defaults this to `0`, which spools *every* file part to the container temp directory before the application sees it, including the parts about to be refused |
+
+Bounding the files is only half of it. A dish free to collect picture rows forever makes
+every later `GET /Foods` carry every picture ever sent to it, at about 127 bytes each —
+bytes that buy no coverage and are paid on one of the endpoints a fuzzer calls most. With
+the per-dish limit the response stops growing where the store does:
+
+| Uploads to one dish | Pictures kept | `GET /Foods` | Files on disk |
+|---|---|---|---|
+| 0 (just the seed) | 1 | 10.7 KB | 20 |
+| 50 | 25 | 14.2 KB | 25 |
+| 300 | 25 | 14.3 KB | 25 |
+
+`pictures[]` comes back oldest first, which is also what decides who goes. The ordering key
+is a counter rather than a timestamp: a clock resolves to the millisecond on some platforms,
+two uploads in the same millisecond tie, and the tie then falls to a random id. It is an
+internal column — no DTO carries it, so `openapi.json` does not mention it and no patch can
+reach it.
+
+The store **evicts rather than refuses**. A refusal would depend on how much the current
+run had already uploaded, so the same request would get different answers in two runs of
+the same fuzzer — the one thing a measurement setup cannot afford. Eviction leaves every
+status code in the tables above exactly where it was. A row whose file has been evicted
+still reads back normally, because nothing here ever serves those bytes back: it is the
+same state the twenty seeded pictures are in from the very start.
+
+Files left behind by an earlier run are counted against the budget at startup and evicted
+in their turn. Only names this API generated are ever deleted, so pointing
+`menu.pictures.path` at a directory that holds something else costs nothing.
+
 
 ## JSON Patch
 
@@ -165,7 +300,9 @@ disagrees with what is stored.
 
 Fidelity is a guide here, not a contract; the two versions are never compared directly.
 The shape of the API is kept, and the places where the original did something expensive to
-port or simply pathological are these:
+port or simply pathological are these. Which routes came from the original and which are
+new is a separate question, answered in
+[What was ported, and what is new](#what-was-ported-and-what-is-new).
 
 | Original .NET | Here | Why |
 |---|---|---|
@@ -177,7 +314,6 @@ port or simply pathological are these:
 | Unhandled exceptions escape as bare 500s | `ApiExceptionHandler` with an `ErrorDto` | Expected failures get their 4xx; **unexpected ones still escape as 500s**, deliberately, because those are the faults worth reporting |
 | `FoodPictureDto` maps back by storing the whole `filePath` as the file name | The `/pictures/` prefix is stripped on the way in | The original round trip kept prefixing itself |
 | `Category.ShortName` is `[NotMapped]` and in no DTO | Dropped | It was never reachable |
-| No currency lookup is exposed, though `GetByCode` exists | `GET /Currency/{code}` | A free 200/404 pair out of code that was already there |
 | No icon on a category | `iconPath`, set by endpoint 4 | Without it the icon upload has no observable effect |
 | `FoodPictureDto` is `{id, filePath}` only | `GET`/`PATCH /FoodPictures/{id}` answer with the fuller record | `{id, filePath}` is entirely server-owned, which would leave the PATCH endpoint nothing to patch |
 
@@ -191,8 +327,9 @@ written; nothing in this API serves those bytes back, so nothing depends on them
 mvn test
 ```
 
-104 integration tests over `MockMvc`, at least one per row of both tables above. They are
-the safety net and they also document the contract.
+117 tests: integration tests over `MockMvc` with at least one per row of both tables above,
+plus `FileStorageServiceTest`, which drives the storage budget directly rather than through
+thousands of requests. They are the safety net and they also document the contract.
 
 ## Layout
 

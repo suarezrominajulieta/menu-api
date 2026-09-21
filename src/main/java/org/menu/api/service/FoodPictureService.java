@@ -8,6 +8,7 @@ import org.menu.api.dto.PictureMetadataDto;
 import org.menu.api.dto.UploadResultDto;
 import org.menu.api.mapper.ModelsMapper;
 import org.menu.api.repository.FoodPictureRepository;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -26,17 +27,20 @@ public class FoodPictureService {
     private final FileStorageService storage;
     private final FileValidationService validation;
     private final ModelsMapper mapper;
+    private final int maxPerFood;
 
     public FoodPictureService(FoodPictureRepository repository,
                               FoodService foods,
                               FileStorageService storage,
                               FileValidationService validation,
-                              ModelsMapper mapper) {
+                              ModelsMapper mapper,
+                              @Value("${menu.pictures.max-per-food:25}") int maxPerFood) {
         this.repository = repository;
         this.foods = foods;
         this.storage = storage;
         this.validation = validation;
         this.mapper = mapper;
+        this.maxPerFood = maxPerFood;
     }
 
     public FoodPicture get(UUID id) {
@@ -110,6 +114,7 @@ public class FoodPictureService {
         FoodPicture picture = attach(food, file);
         picture.setCaption(caption);
         picture.setDisplayOrder(displayOrder);
+        trim(food);
         foods.save(food);
         return mapper.toDetailDto(picture);
     }
@@ -169,8 +174,31 @@ public class FoodPictureService {
             created.add(mapper.toDto(picture));
             bytes += file.getSize();
         }
+        trim(food);
         foods.save(food);
         return new UploadResultDto(created.size(), bytes, created);
+    }
+
+    /**
+     * Drops the oldest pictures of a dish until it is back inside its limit, file and row
+     * together.
+     *
+     * <p>Without this the row count is unbounded even though the file store is not: a client
+     * that keeps uploading to one dish makes every later {@code GET /Foods} carry every picture
+     * it ever sent, at about 127 bytes each, for the rest of the run. Those bytes buy no
+     * coverage and cost time on an endpoint a fuzzer calls constantly.
+     *
+     * <p>As with the file store this evicts rather than refusing, so no status code depends on
+     * how much a run has already uploaded, and the newest upload is always the one kept.
+     */
+    private void trim(Food food) {
+        List<FoodPicture> pictures = food.getPictures();
+        while (pictures.size() > maxPerFood) {
+            // The list is ordered oldest first, so index 0 is the one to lose. orphanRemoval
+            // on the relation turns the removal into a delete.
+            FoodPicture oldest = pictures.remove(0);
+            storage.delete(oldest.getFileName());
+        }
     }
 
     /** Stores the bytes and hangs a row off the dish. The caller has already validated. */

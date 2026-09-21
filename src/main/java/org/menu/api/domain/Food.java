@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
 import java.math.BigDecimal;
@@ -41,7 +42,13 @@ public class Food {
     @JoinColumn(name = "category_id")
     private Category category;
 
+    /**
+     * Oldest first, always. Without the ordering the list came back in whatever order the
+     * database happened to return, which makes two runs of the same fuzzer disagree about a
+     * response body that is in fact the same.
+     */
     @OneToMany(mappedBy = "food", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("sequence ASC")
     private List<FoodPicture> pictures = new ArrayList<>();
 
     public UUID getId() {
