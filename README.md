@@ -31,9 +31,9 @@ java -jar target/menu-api-sut.jar
 
 The app listens on port 8080; `--server.port=0` picks an ephemeral one. Everything is
 stored in an in-memory H2 database created at startup and dropped at shutdown, and the H2
-console is disabled. Uploaded files go under the system temp directory, in a store that is
-deliberately bounded — see [Where the files go](#where-the-files-go-and-why-the-store-is-bounded).
-A disk that will not take a file is a `500`, and the application stays up.
+console is disabled. **Uploads are held in that database too, not on disk**, so they die with
+the process like everything else and nothing is ever left to clean up — see
+[Where the uploads go](#where-the-uploads-go-and-why-the-store-is-bounded).
 
 `openapi.json` in the repository root is the generated schema, so a black-box run needs
 nothing started. Regenerate it after changing any endpoint:
@@ -245,43 +245,50 @@ Nothing a client sends is ever used to build a path. A traversing `filename` is 
 `{timestamp}_{uuid}_{sanitised original}`, and the name the client chose survives only as
 a column. This is a test bench, not a real target.
 
-### Where the files go, and why the store is bounded
+### Where the uploads go, and why the store is bounded
 
-An accepted upload is a file on disk. A refused one is not: validation runs before a byte
-is written, so the `422` an upload gets for lying about its magic bytes costs nothing.
+**An accepted upload becomes a row in the in-memory database, not a file on disk.** It
+therefore lives exactly as long as the process: a restart is a clean slate, and there is
+never anything left over to sweep up. A refused upload stores nothing at all — validation
+runs before a byte is kept, so the `422` an upload gets for lying about its magic bytes
+costs nothing.
 
-That cuts the wrong way as a client gets better. The magic byte rule is the last gate, and
-the only way through it is to emit real PNG, JPEG, GIF or WEBP headers — which is exactly
-the behaviour this bench exists to reward. **The better a client gets at multipart, the
-more of its uploads are accepted, and the faster files pile up.** Measured here: uploads
-near the 5 MB limit are written at roughly 80 MB/s, so a few thousand accepted uploads is
-tens of gigabytes.
+It used to write files, and that was the wrong shape for this application. Everything else
+here is dropped when the process ends, because the schema is created and dropped with it.
+Uploads were the one exception: they outlived the run that made them, and since every path
+that deletes one starts from a row the restart had already dropped, nothing was ever going
+to remove them again. Each campaign left its files behind for the next one.
 
-Two things make it worse. Nothing would ever remove them — every delete path starts from a
-database row, and the database is in memory, so a restart turns the whole directory into
-orphans no request can reach. And the files are the only state that *does* survive a
-restart, so a campaign's disk usage accumulates across runs.
+That matters more the better a client gets. The magic byte rule is the last gate, and the
+only way through it is to emit real PNG, JPEG, GIF, WEBP or PDF headers — exactly the
+behaviour this bench exists to reward. **The better a client gets at multipart, the more of
+its uploads are accepted, and the faster they pile up.** Measured while they still went to
+disk: uploads near the 5 MB limit landed at roughly 80 MB/s, so a few thousand accepted
+uploads was tens of gigabytes that no restart would reclaim.
 
-Hence:
+Holding them as rows moves that cost from the disk to the heap, where it is bounded by
+configuration rather than by how much room the machine happens to have:
 
 | Setting | Default | What it does |
 |---|---|---|
-| `menu.pictures.path` | `${java.io.tmpdir}/menu-api-pictures` | Keeps a long run from filling the working copy |
-| `menu.pictures.max-files` | 200 | Past this, the oldest file goes |
-| `menu.pictures.max-bytes` | 64 MB | Past this, the same |
-| `menu.pictures.max-per-food` | 25 | Past this, the dish loses its oldest picture — row and file together |
-| `spring.servlet.multipart.file-size-threshold` | 1 MB | Spring Boot defaults this to `0`, which spools *every* file part to the container temp directory before the application sees it, including the parts about to be refused |
+| `menu.pictures.max-files` | 200 | Past this, the oldest upload goes |
+| `menu.pictures.max-bytes` | 32 MB | Past this, the same |
+| `menu.pictures.max-per-food` | 25 | Past this, a dish loses its oldest picture — row and bytes together |
+| `spring.servlet.multipart.file-size-threshold` | 1 MB | Spring Boot defaults this to `0`, which spools *every* file part to the container temp directory before the application sees it, including parts about to be refused. With the application writing nothing itself, this is the only thing that still could. |
 
-Bounding the files is only half of it. A dish free to collect picture rows forever makes
+There is no storage path to configure, and nothing is adopted at startup, because there is
+nothing there to adopt.
+
+Bounding the bytes is only half of it. A dish free to collect picture rows forever makes
 every later `GET /Foods` carry every picture ever sent to it, at about 127 bytes each —
 bytes that buy no coverage and are paid on one of the endpoints a fuzzer calls most. With
-the per-dish limit the response stops growing where the store does:
+the per-dish limit the response stops growing:
 
-| Uploads to one dish | Pictures kept | `GET /Foods` | Files on disk |
-|---|---|---|---|
-| 0 (just the seed) | 1 | 10.7 KB | 20 |
-| 50 | 25 | 14.2 KB | 25 |
-| 300 | 25 | 14.3 KB | 25 |
+| Uploads to one dish | Pictures kept | `GET /Foods` |
+|---|---|---|
+| 0 (just the seed) | 1 | 10.7 KB |
+| 50 | 25 | 14.2 KB |
+| 300 | 25 | 14.3 KB |
 
 `pictures[]` comes back oldest first, which is also what decides who goes. The ordering key
 is a counter rather than a timestamp: a clock resolves to the millisecond on some platforms,
@@ -292,14 +299,9 @@ reach it.
 The store **evicts rather than refuses**. A refusal would depend on how much the current
 run had already uploaded, so the same request would get different answers in two runs of
 the same fuzzer — the one thing a measurement setup cannot afford. Eviction leaves every
-status code in the tables above exactly where it was. A row whose file has been evicted
-still reads back normally, because nothing here ever serves those bytes back: it is the
-same state the twenty seeded pictures are in from the very start.
-
-Files left behind by an earlier run are counted against the budget at startup and evicted
-in their turn. Only names this API generated are ever deleted, so pointing
-`menu.pictures.path` at a directory that holds something else costs nothing.
-
+status code in the tables above exactly where it was. A picture row whose bytes have been
+evicted still reads back normally, because nothing here ever serves those bytes back: it is
+the same state the twenty seeded pictures are in from the very start.
 
 ## JSON Patch
 
@@ -360,6 +362,7 @@ new is a separate question, answered in
 | `Category.ShortName` is `[NotMapped]` and in no DTO | Dropped | It was never reachable |
 | No icon on a category | `iconPath`, set by endpoint 4 | Without it the icon upload has no observable effect |
 | No allergen sheet on a dish | `allergenSheetPath`, set by endpoint 7 | The same reason |
+| Uploads are written under `wwwroot/pictures/` | Held as rows in the in-memory database | They are then dropped with the process, like every other piece of state here. On disk they outlived the run that made them and nothing would ever delete them, because every delete path starts from a row the restart had already dropped |
 | `FoodPictureDto` is `{id, filePath}` only | `GET`/`PATCH /FoodPictures/{id}` answer with the fuller record | `{id, filePath}` is entirely server-owned, which would leave the PATCH endpoint nothing to patch |
 
 The 20 `.jpg` files the original shipped under `wwwroot/pictures/` are **not** carried
@@ -372,7 +375,7 @@ written; nothing in this API serves those bytes back, so nothing depends on them
 mvn test
 ```
 
-132 tests: integration tests over `MockMvc` with at least one per row of both tables above,
+133 tests: integration tests over `MockMvc` with at least one per row of both tables above,
 plus `FileStorageServiceTest`, which drives the storage budget directly rather than through
 thousands of requests. They are the safety net and they also document the contract.
 

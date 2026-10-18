@@ -190,7 +190,8 @@ public class FileValidationService {
             throw new InvalidRequestException("filename contains a control character or a null byte");
         }
         if (looksLikeTraversal(originalName)) {
-            // Rejected here, and never used to build a path either: see FileStorageService.
+            // Refused here, and nothing downstream builds a path out of it either: the bytes
+            // go into a row under a generated name. See FileStorageService.
             throw new ForbiddenFieldException("filename may not contain a path");
         }
         return originalName;
@@ -206,7 +207,11 @@ public class FileValidationService {
         return name.chars().anyMatch(c -> c < 0x20 || c == 0x7F);
     }
 
-    /** Anything that could climb out of the pictures directory, however it is spelled. */
+    /**
+     * Anything that reads as a path rather than a bare name, however it is spelled. Nothing is
+     * written to a filesystem any more, so this is about refusing the shape of the attack and
+     * keeping the branch a client can reach, not about guarding a directory.
+     */
     private static boolean looksLikeTraversal(String name) {
         return name.contains("/")
                 || name.contains("\\")

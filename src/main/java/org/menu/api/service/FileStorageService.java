@@ -1,227 +1,135 @@
 package org.menu.api.service;
 
+import org.menu.api.domain.StoredFile;
+import org.menu.api.repository.StoredFileRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
-import java.util.ArrayDeque;
-import java.util.Comparator;
-import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 /**
- * Writes accepted uploads to disk under names this class picks, within a fixed budget.
+ * Keeps the bytes of accepted uploads, under names this class picks and within a fixed budget.
  *
- * <p>The name a client sent is never used to build a path. {@code FileValidationService} already
- * refuses anything that looks like one, but a target that is only safe because a check upstream
- * held is not much of a target to reason about: the storage name is safe by construction here as
- * well, and the original name survives only as a column on the row.
+ * <p><b>Nothing is written to disk.</b> An upload becomes a row in the same in-memory database as
+ * everything else, so it lives exactly as long as the process does. That is the whole point: a
+ * restart is a clean slate, and there is never anything left to sweep up. On disk the files
+ * outlived the run that made them, and because every path that deletes one starts from a row the
+ * restart had already dropped, nothing was ever going to remove them again.
  *
- * <p><b>The budget.</b> A fuzzer that has learned to emit real image bytes will have every one of
- * its uploads accepted, and each acceptance is a file. At the size limit this API allows that is
- * tens of megabytes a second, and nothing would ever remove them: the delete paths all start from
- * a database row, and the database is in memory, so a restart turns every stored file into an
- * orphan no request can reach. So the store keeps at most {@code menu.pictures.max-files} files
- * and {@code menu.pictures.max-bytes} bytes, and drops the oldest to stay inside both.
+ * <p>The name a client sent is still never used to build anything. It survives only as a column,
+ * and the storage name is generated here.
+ *
+ * <p><b>The budget.</b> A client that has learned to emit real image bytes gets every upload
+ * accepted, and each acceptance costs memory now rather than disk — so the limit matters more
+ * than it did, not less. The store keeps at most {@code menu.pictures.max-files} rows and
+ * {@code menu.pictures.max-bytes} bytes, and drops the oldest to stay inside both.
  *
  * <p>Dropping the oldest rather than refusing the newest is deliberate. A refusal would depend on
  * how much a run had already uploaded, which would make two runs of the same fuzzer answer
  * differently to the same request — the one thing a measurement setup cannot afford. Eviction
- * leaves every documented status code exactly where it was. A row whose file has been evicted
- * still reads back fine, because nothing here ever serves those bytes: it is the same state the
- * twenty seeded pictures are already in.
+ * leaves every documented status code exactly where it was. A picture row whose bytes have been
+ * evicted still reads back fine, because nothing here ever serves those bytes: it is the same
+ * state the twenty seeded pictures are in from the start.
  */
 @Service
+@Transactional
 public class FileStorageService {
 
     private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
 
-    /**
-     * Names this class produces, and the only ones it will ever delete. A file that does not
-     * match is left alone, so pointing {@code menu.pictures.path} at a directory that holds
-     * something else cannot cost anything.
-     */
-    private static final Pattern OURS =
-            Pattern.compile("\\d+_[0-9a-fA-F-]{36}_.*");
-
-    private final Path root;
+    private final StoredFileRepository repository;
     private final int maxFiles;
     private final long maxBytes;
 
-    /** Oldest first. Guarded by itself; uploads can arrive concurrently. */
-    private final Deque<Stored> stored = new ArrayDeque<>();
-    private long storedBytes;
-
-    private record Stored(String name, long bytes) {
-    }
-
-    public FileStorageService(
-            @Value("${menu.pictures.path:${java.io.tmpdir}/menu-api-pictures}") String picturesPath,
-            @Value("${menu.pictures.max-files:200}") int maxFiles,
-            @Value("${menu.pictures.max-bytes:67108864}") long maxBytes) {
-        this.root = Paths.get(picturesPath).toAbsolutePath().normalize();
+    public FileStorageService(StoredFileRepository repository,
+                              @Value("${menu.pictures.max-files:200}") int maxFiles,
+                              @Value("${menu.pictures.max-bytes:33554432}") long maxBytes) {
+        this.repository = repository;
         this.maxFiles = maxFiles;
         this.maxBytes = maxBytes;
-        adoptExisting();
     }
 
     /** Stores the part and answers with the name it was stored under. */
     public String store(MultipartFile file) {
-        String storedName = storedName(file.getOriginalFilename());
-        Path target = root.resolve(storedName).normalize();
-        if (!target.startsWith(root)) {
-            // Unreachable given storedName, and kept as the last line of defence rather than
-            // as a branch anyone is expected to hit.
-            throw new ForbiddenFieldException("refusing to write outside the pictures directory");
-        }
+        byte[] content;
         try {
-            Files.createDirectories(root);
-            try (var in = file.getInputStream()) {
-                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
-            }
+            content = file.getBytes();
         } catch (IOException e) {
-            // A disk that will not take the file is a server problem, not a client one: it
-            // surfaces as a 500 and the application stays up.
+            // Reading back a part the container already buffered is not something a client can
+            // provoke, so this is a genuine fault and travels as one.
             throw new UncheckedIOException(e);
         }
-        record(storedName, file.getSize());
+        String storedName = storedName(file.getOriginalFilename());
+        repository.save(new StoredFile(storedName, content, file.getContentType()));
+        evictWhileOverBudget();
         return storedName;
     }
 
-    /** Removes a stored file. A file that is already gone is not an error. */
+    /** Removes stored bytes. Bytes that are already gone are not an error. */
     public void delete(String storedName) {
         if (storedName == null || storedName.isBlank()) {
             return;
         }
-        Path target = root.resolve(storedName).normalize();
-        if (!target.startsWith(root)) {
-            return;
-        }
-        try {
-            Files.deleteIfExists(target);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        forget(storedName);
+        repository.deleteById(storedName);
     }
 
-    public Path getRoot() {
-        return root;
+    /** Whether these bytes are still held. Nothing in the API exposes this; tests use it. */
+    @Transactional(readOnly = true)
+    public boolean exists(String storedName) {
+        return storedName != null && repository.existsById(storedName);
     }
 
-    /** How many files the store is holding, and how many bytes. For tests and for the log. */
+    @Transactional(readOnly = true)
     public int getStoredCount() {
-        synchronized (stored) {
-            return stored.size();
-        }
+        return (int) repository.count();
     }
 
+    @Transactional(readOnly = true)
     public long getStoredBytes() {
-        synchronized (stored) {
-            return storedBytes;
-        }
-    }
-
-    /** Takes note of a new file, then drops the oldest until both limits hold again. */
-    private void record(String name, long bytes) {
-        List<String> evicted;
-        synchronized (stored) {
-            stored.addLast(new Stored(name, bytes));
-            storedBytes += bytes;
-            evicted = new java.util.ArrayList<>();
-            // The file just written is never the one evicted: a single upload larger than the
-            // whole budget would otherwise vanish before its row was even returned.
-            while (stored.size() > 1 && (stored.size() > maxFiles || storedBytes > maxBytes)) {
-                Stored oldest = stored.removeFirst();
-                storedBytes -= oldest.bytes();
-                evicted.add(oldest.name());
-            }
-        }
-        for (String name1 : evicted) {
-            try {
-                Files.deleteIfExists(root.resolve(name1));
-            } catch (IOException e) {
-                // Losing the race to delete an evicted file costs nothing: the budget has
-                // already been accounted for, and no request can reach those bytes.
-                log.warn("could not evict {}", name1, e);
-            }
-        }
-        if (!evicted.isEmpty()) {
-            log.debug("evicted {} file(s) to stay within {} files / {} bytes",
-                    evicted.size(), maxFiles, maxBytes);
-        }
-    }
-
-    private void forget(String name) {
-        synchronized (stored) {
-            for (var it = stored.iterator(); it.hasNext(); ) {
-                Stored candidate = it.next();
-                if (candidate.name().equals(name)) {
-                    it.remove();
-                    storedBytes -= candidate.bytes();
-                    return;
-                }
-            }
-        }
+        return repository.totalBytes();
     }
 
     /**
-     * Counts whatever a previous run left behind, oldest first, so the budget covers it too.
-     * Nothing is deleted here: the files simply join the queue and are evicted in their turn.
+     * Drops the oldest rows until both limits hold again.
+     *
+     * <p>The row just written is never the one dropped: a single upload larger than the whole
+     * budget would otherwise vanish before the response naming it had been built.
      */
-    private void adoptExisting() {
-        if (!Files.isDirectory(root)) {
+    private void evictWhileOverBudget() {
+        long count = repository.count();
+        long bytes = repository.totalBytes();
+        if (count <= 1 || (count <= maxFiles && bytes <= maxBytes)) {
             return;
         }
-        try (var entries = Files.list(root)) {
-            List<Path> previous = entries
-                    .filter(Files::isRegularFile)
-                    .filter(p -> OURS.matcher(p.getFileName().toString()).matches())
-                    .sorted(Comparator.comparingLong(FileStorageService::lastModified))
-                    .toList();
-            for (Path path : previous) {
-                record(path.getFileName().toString(), sizeOf(path));
+        List<String> oldestFirst = repository.namesOldestFirst();
+        int dropped = 0;
+        for (String name : oldestFirst) {
+            if (count <= 1 || (count <= maxFiles && bytes <= maxBytes)) {
+                break;
             }
-            if (!previous.isEmpty()) {
-                log.info("adopted {} file(s) left in {} by an earlier run", previous.size(), root);
-            }
-        } catch (IOException e) {
-            // A directory that cannot be listed is not a reason to refuse to start; the budget
-            // then only covers what this run writes.
-            log.warn("could not read {}", root, e);
+            long size = repository.findById(name).map(StoredFile::getSize).orElse(0L);
+            repository.deleteById(name);
+            count--;
+            bytes -= size;
+            dropped++;
         }
-    }
-
-    private static long lastModified(Path path) {
-        try {
-            return Files.getLastModifiedTime(path).toMillis();
-        } catch (IOException e) {
-            return 0L;
-        }
-    }
-
-    private static long sizeOf(Path path) {
-        try {
-            return Files.size(path);
-        } catch (IOException e) {
-            return 0L;
+        if (dropped > 0) {
+            log.debug("evicted {} upload(s) to stay within {} files / {} bytes",
+                    dropped, maxFiles, maxBytes);
         }
     }
 
     /**
      * {@code {timestamp}_{uuid}_{sanitised original}}: unique, ordered, and traceable back to
-     * what the client called it without ever letting the client choose where it lands.
+     * what the client called it without ever letting the client choose it.
      */
     private static String storedName(String originalName) {
         return System.currentTimeMillis() + "_" + UUID.randomUUID() + "_" + sanitise(originalName);
@@ -237,11 +145,12 @@ public class FileStorageService {
         // already inert, but a stored name that cannot contain it at all is a property worth
         // being able to state plainly.
         cleaned = cleaned.replaceAll("\\.{2,}", ".");
-        // Leading dots would otherwise make a hidden file.
+        // Leading dots would otherwise read oddly in a filePath.
         cleaned = cleaned.replaceAll("^\\.+", "");
         if (cleaned.isBlank()) {
             return "upload";
         }
+        // The column is 200 characters, and the prefix takes about 50 of them.
         return cleaned.length() > 100 ? cleaned.substring(cleaned.length() - 100) : cleaned;
     }
 }

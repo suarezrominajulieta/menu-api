@@ -9,7 +9,6 @@ import org.springframework.test.web.servlet.MvcResult;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -114,14 +113,14 @@ class AllergenSheetTest extends MenuApiTestBase {
                 .andReturn();
         String firstPath = read(first).get("allergenSheetPath").asText();
         String firstName = firstPath.substring("/pictures/".length());
-        assertThat(storage.getRoot().resolve(firstName)).exists();
+        assertThat(storage.exists(firstName)).isTrue();
 
         mvc.perform(upload(foodId).file(sheet("v2.pdf", "application/pdf", pdf())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.allergenSheetPath")
                         .value(org.hamcrest.Matchers.endsWith("v2.pdf")));
 
-        assertThat(Files.exists(storage.getRoot().resolve(firstName))).isFalse();
+        assertThat(storage.exists(firstName)).isFalse();
     }
 
     // ----- the rejections --------------------------------------------------------------------

@@ -2,38 +2,37 @@ package org.menu.api;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import org.menu.api.repository.StoredFileRepository;
 import org.menu.api.service.FileStorageService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.mock.web.MockMultipartFile;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The storage budget, exercised directly rather than over HTTP: what is being checked is that a
- * long run cannot fill a disk, and driving that through the API would mean thousands of requests
- * to prove a property of twenty lines.
+ * The storage budget, driven against the real tables but without the web layer: what is being
+ * checked is that a long run cannot grow without limit, and proving a property of twenty lines
+ * through thousands of HTTP requests would be a poor trade.
  */
+@DataJpaTest
 class FileStorageServiceTest {
+
+    @Autowired
+    private StoredFileRepository repository;
+
+    private FileStorageService storage(int maxFiles, long maxBytes) {
+        return new FileStorageService(repository, maxFiles, maxBytes);
+    }
 
     private static MockMultipartFile file(String name, int bytes) {
         return new MockMultipartFile("file", name, "image/png", new byte[bytes]);
     }
 
-    private static List<Path> contents(Path dir) throws IOException {
-        try (var entries = Files.list(dir)) {
-            return entries.toList();
-        }
-    }
-
     @Test
     @DisplayName("past the file count the oldest go, and the newest stays")
-    void evictsByCount(@TempDir Path dir) throws Exception {
-        FileStorageService storage = new FileStorageService(dir.toString(), 3, Long.MAX_VALUE);
+    void evictsByCount() {
+        FileStorageService storage = storage(3, Long.MAX_VALUE);
 
         String first = storage.store(file("a.png", 10));
         storage.store(file("b.png", 10));
@@ -41,40 +40,39 @@ class FileStorageServiceTest {
         String fourth = storage.store(file("d.png", 10));
 
         assertThat(storage.getStoredCount()).isEqualTo(3);
-        assertThat(contents(dir)).hasSize(3);
-        assertThat(dir.resolve(first)).doesNotExist();
-        assertThat(dir.resolve(fourth)).exists();
+        assertThat(storage.exists(first)).isFalse();
+        assertThat(storage.exists(fourth)).isTrue();
     }
 
     @Test
     @DisplayName("past the byte budget the oldest go too")
-    void evictsByBytes(@TempDir Path dir) throws Exception {
-        FileStorageService storage = new FileStorageService(dir.toString(), 1000, 250);
+    void evictsByBytes() {
+        FileStorageService storage = storage(1000, 250);
 
         storage.store(file("a.png", 100));
         storage.store(file("b.png", 100));
         storage.store(file("c.png", 100));
 
         assertThat(storage.getStoredBytes()).isLessThanOrEqualTo(250);
-        assertThat(contents(dir)).hasSize(2);
+        assertThat(storage.getStoredCount()).isEqualTo(2);
     }
 
     @Test
     @DisplayName("a single upload larger than the whole budget is still kept")
-    void keepsTheNewestWhateverItsSize(@TempDir Path dir) throws Exception {
-        FileStorageService storage = new FileStorageService(dir.toString(), 10, 100);
+    void keepsTheNewestWhateverItsSize() {
+        FileStorageService storage = storage(10, 100);
 
         String only = storage.store(file("huge.png", 5_000));
 
-        // Otherwise the row handed back to the client would point at a file already gone.
-        assertThat(dir.resolve(only)).exists();
+        // Otherwise the response naming it would point at bytes already gone.
+        assertThat(storage.exists(only)).isTrue();
         assertThat(storage.getStoredCount()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("deleting a file gives its room back")
-    void deleteFreesBudget(@TempDir Path dir) throws Exception {
-        FileStorageService storage = new FileStorageService(dir.toString(), 2, Long.MAX_VALUE);
+    @DisplayName("deleting an upload gives its room back")
+    void deleteFreesBudget() {
+        FileStorageService storage = storage(2, Long.MAX_VALUE);
 
         String first = storage.store(file("a.png", 10));
         storage.delete(first);
@@ -84,48 +82,61 @@ class FileStorageServiceTest {
         String third = storage.store(file("c.png", 10));
 
         assertThat(storage.getStoredCount()).isEqualTo(2);
-        assertThat(dir.resolve(third)).exists();
+        assertThat(storage.exists(third)).isTrue();
     }
 
     @Test
-    @DisplayName("files left by an earlier run count against the budget")
-    void adoptsWhatWasLeftBehind(@TempDir Path dir) throws Exception {
-        FileStorageService earlier = new FileStorageService(dir.toString(), 100, Long.MAX_VALUE);
-        earlier.store(file("a.png", 10));
-        earlier.store(file("b.png", 10));
-        earlier.store(file("c.png", 10));
-        assertThat(contents(dir)).hasSize(3);
+    @DisplayName("deleting something that is not there is not an error")
+    void deleteOfAbsentIsQuiet() {
+        FileStorageService storage = storage(10, Long.MAX_VALUE);
 
-        // A restart: the database is gone, so nothing will ever ask for these again.
-        FileStorageService restarted = new FileStorageService(dir.toString(), 2, Long.MAX_VALUE);
-        assertThat(restarted.getStoredCount()).isEqualTo(2);
+        storage.delete("1700000000000_" + java.util.UUID.randomUUID() + "_gone.png");
+        storage.delete(null);
+        storage.delete("  ");
 
-        restarted.store(file("d.png", 10));
-        assertThat(contents(dir)).hasSize(2);
+        assertThat(storage.getStoredCount()).isZero();
     }
 
     @Test
-    @DisplayName("a file this class did not write is never touched")
-    void leavesStrangersAlone(@TempDir Path dir) throws Exception {
-        Path stranger = Files.writeString(dir.resolve("important-notes.txt"), "not ours");
+    @DisplayName("the bytes are kept, and keyed by the name that was handed back")
+    void bytesAreRetrievable() {
+        FileStorageService storage = storage(10, Long.MAX_VALUE);
+        byte[] content = {1, 2, 3, 4, 5};
 
-        FileStorageService storage = new FileStorageService(dir.toString(), 1, Long.MAX_VALUE);
-        storage.store(file("a.png", 10));
-        storage.store(file("b.png", 10));
-        storage.store(file("c.png", 10));
+        String name = storage.store(
+                new MockMultipartFile("file", "a.png", "image/png", content));
 
-        assertThat(stranger).exists();
-        assertThat(storage.getStoredCount()).isEqualTo(1);
+        assertThat(repository.findById(name)).isPresent().get()
+                .satisfies(stored -> {
+                    assertThat(stored.getContent()).isEqualTo(content);
+                    assertThat(stored.getSize()).isEqualTo(content.length);
+                    assertThat(stored.getContentType()).isEqualTo("image/png");
+                });
     }
 
     @Test
-    @DisplayName("the stored name never carries anything the client chose about the path")
-    void storedNameIsSafe(@TempDir Path dir) throws Exception {
-        FileStorageService storage = new FileStorageService(dir.toString(), 10, Long.MAX_VALUE);
+    @DisplayName("the stored name never carries anything the client chose about a path")
+    void storedNameIsSafe() {
+        FileStorageService storage = storage(10, Long.MAX_VALUE);
 
         String name = storage.store(file("../../etc/passwd.png", 10));
 
-        assertThat(name).doesNotContain("..").doesNotContain("/").doesNotContain("\\");
-        assertThat(dir.resolve(name).normalize().getParent()).isEqualTo(dir);
+        assertThat(name)
+                .doesNotContain("..")
+                .doesNotContain("/")
+                .doesNotContain("\\");
+    }
+
+    @Test
+    @DisplayName("an upload leaves nothing behind on disk")
+    void nothingTouchesTheFilesystem() throws Exception {
+        FileStorageService storage = storage(10, Long.MAX_VALUE);
+        java.nio.file.Path legacy = java.nio.file.Paths.get("pictures");
+        boolean existedBefore = java.nio.file.Files.exists(legacy);
+
+        storage.store(file("a.png", 10));
+
+        // The directory the old disk-backed store used must not reappear.
+        assertThat(java.nio.file.Files.exists(legacy)).isEqualTo(existedBefore);
     }
 }
