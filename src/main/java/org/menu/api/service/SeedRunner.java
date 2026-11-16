@@ -59,7 +59,7 @@ public class SeedRunner implements ApplicationRunner {
                 continue;
             }
             Category category = new Category();
-            category.setId(UUID.randomUUID());
+            category.setId(fixedId("category-" + name.trim()));
             category.setName(name.trim());
             category.setColor("White");
             created.add(category);
@@ -78,7 +78,7 @@ public class SeedRunner implements ApplicationRunner {
                 continue;
             }
             Food food = new Food();
-            food.setId(UUID.randomUUID());
+            food.setId(fixedId("food-" + row.dishId()));
             food.setName(row.name());
             food.setDescription(row.description());
             food.setPrice(row.price());
@@ -86,7 +86,7 @@ public class SeedRunner implements ApplicationRunner {
             food.setCategory(category);
 
             FoodPicture picture = new FoodPicture();
-            picture.setId(UUID.randomUUID());
+            picture.setId(fixedId("picture-" + row.dishId()));
             picture.setFileName(row.dishId() + ".jpg");
             food.addPicture(picture);
 
@@ -94,6 +94,11 @@ public class SeedRunner implements ApplicationRunner {
         }
         foods.saveAll(created);
         log.info("seeded {} dishes", created.size());
+    }
+
+    //same ids on every start, so generated tests can be replayed against a fresh instance
+    private static UUID fixedId(String key) {
+        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String read(String path) throws IOException {
