@@ -170,6 +170,11 @@ code that was already in the repository.
 | 6 | `PUT /FoodPictures/{id}/content` | A multipart body on a **PUT**, to catch a client wired only to POST. |
 | 7 | `POST /Foods/{id}/allergens` | A PDF part pinned to `application/pdf`. The twin of 4 — see below. |
 
+Every file part declares its content type in the schema's `encoding` block. The four image
+endpoints that take any image (1, 2, 3 and 6) list the accepted types,
+`image/jpeg, image/png, image/gif, image/webp`; endpoints 4, 5 and 7 pin a single one. A
+client that reads `encoding` knows what kind of file each part has to carry.
+
 Endpoint 3 refuses a request whose caption count does not match its file count, and that
 branch is only reachable when the JSON part really did arrive as JSON. Endpoint 5 parses
 the CSV for real and, with `dryRun=true`, walks every branch of the parser while storing
@@ -218,7 +223,10 @@ quietly stop being true.
 
 ### The validation table
 
-Shared by all six, in `FileValidationService`:
+In `FileValidationService`. The whole table applies to the five image endpoints (1, 2, 3, 4
+and 6; the icon also pins `image/png` first). The import and the allergen sheet keep the
+rules about the `filename` and the size, and replace the extension and signature checks with
+their own: `.csv` with `text/csv`, and `.pdf` with the `%PDF-` header and the `%%EOF` trailer.
 
 | Check | Answer |
 |---|---|
