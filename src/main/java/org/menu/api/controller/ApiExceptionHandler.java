@@ -26,9 +26,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
  * Turns every <em>expected</em> failure into an {@link ErrorDto}.
  *
  * <p>There is deliberately no {@code @ExceptionHandler(Exception.class)} here. Anything this
- * class does not name travels on and becomes a bare 500, which is exactly what a fuzzer pointed
- * at this application is supposed to find and report. Catching everything would hide the faults
- * along with the noise.
+ * class does not name travels on and becomes a bare 500, so that a real bug shows up as one.
+ * Catching everything would hide the bugs along with the noise.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {

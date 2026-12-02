@@ -5,10 +5,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 /**
  * One RFC 6902 operation, declared by hand rather than reusing the library's {@code JsonPatch}.
  *
- * <p>That type serialises to an opaque schema, and an opaque schema is useless to a fuzzer: with
- * {@code op} as a free string almost every generated operation is rejected before reaching any
- * interesting code. The allowed values are spelled out here for exactly that reason, and the
- * examples on {@code path} point at fields that really exist.
+ * <p>That type serialises to an opaque schema. Here the allowed values of {@code op} are spelled
+ * out, and the examples on {@code path} point at fields that really exist.
  */
 @Schema(description = "A single JSON Patch (RFC 6902) operation")
 public class JsonPatchOperationDto {

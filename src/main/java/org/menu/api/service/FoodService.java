@@ -52,9 +52,7 @@ public class FoodService {
 
     @Transactional(readOnly = true)
     public List<FoodDto> findAll(int count, int skip) {
-        // The original took these as path segments and let a negative value reach the database,
-        // which answered with a driver error the API rendered as a 500. Here they are query
-        // parameters, and each rejection is a branch of its own.
+        // Checked here, so that a negative value is a 400 rather than a database error.
         if (count < 0) {
             throw new InvalidRequestException("count cannot be negative");
         }
@@ -146,10 +144,8 @@ public class FoodService {
      * {@code POST /api/v1/Foods/{id}/allergens}: a PDF part whose content type the schema pins
      * to application/pdf. A second upload replaces the first.
      *
-     * <p>The checks run in the same order as the PNG icon of a category - dish, then content
-     * type, then name, then bytes - so that the two endpoints differ in exactly one thing: whether
-     * the signature they want can survive being sent as text. See
-     * {@link FileValidationService#validatePdf}.
+     * <p>The checks run in the same order as for the icon of a category: dish, then content
+     * type, then name, then bytes. See {@link FileValidationService#validatePdf}.
      */
     public FoodDto setAllergenSheet(UUID id, MultipartFile sheet) {
         Food food = get(id);

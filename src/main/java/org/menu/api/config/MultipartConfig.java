@@ -7,8 +7,8 @@ import org.springframework.web.multipart.support.StandardServletMultipartResolve
 
 /**
  * The limits themselves live in application.properties, set high on purpose: every refusal
- * should come from {@code FileValidationService}, where it is a visible branch with a status
- * code of its own, rather than from the container, where it is one opaque error for everything.
+ * should come from {@code FileValidationService}, where each one has a status code of its own,
+ * rather than from the container, where it is one opaque error for everything.
  */
 @Configuration
 public class MultipartConfig {

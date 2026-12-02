@@ -70,9 +70,7 @@ public class CategoriesController {
     @ApiResponse(responseCode = "400", description = "The document is not acceptable",
             content = @Content(schema = @Schema(implementation = ErrorDto.class)))
     public ResponseEntity<CategoryDto> create(@Valid @RequestBody CategoryDto body) {
-        // The original answered 200 with no body, which left a client without the id of what it
-        // had just made. Handing back a Location is what makes the PATCH and upload endpoints
-        // reachable from a standing start.
+        // The Location hands back the id, which the PATCH and upload endpoints need.
         CategoryDto created = service.create(body);
         return ResponseEntity
                 .created(UriComponentsBuilder.fromPath("/api/v1/Categories/{id}")

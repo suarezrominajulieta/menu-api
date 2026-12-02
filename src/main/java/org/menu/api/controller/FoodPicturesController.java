@@ -99,8 +99,8 @@ public class FoodPicturesController {
 
     @PutMapping(path = "/{id}/content", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Replace a picture's bytes",
-            description = "A multipart body on a PUT rather than a POST, which is the point of "
-                    + "this endpoint existing at all.")
+            description = "The new file goes in a multipart body; the picture keeps its id, "
+                    + "caption and display order.")
     @ApiResponse(responseCode = "200", description = "The picture, now pointing at the new file")
     @ApiResponse(responseCode = "400", description = "The file part is missing, empty or nameless",
             content = @Content(schema = @Schema(implementation = ErrorDto.class)))

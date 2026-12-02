@@ -81,10 +81,7 @@ public class FoodsController {
 
     @GetMapping
     @Operation(summary = "A page of dishes",
-            description = """
-                    The original took count and skip as optional path segments, which collided \
-                    with the id route and made GET /Foods/{id} unreachable. They are query \
-                    parameters here.""")
+            description = "Paged with the count and skip query parameters.")
     @ApiResponse(responseCode = "200", description = "The page")
     @ApiResponse(responseCode = "400", description = "count or skip is out of range",
             content = @Content(schema = @Schema(implementation = ErrorDto.class)))
@@ -185,8 +182,7 @@ public class FoodsController {
 
     @PostMapping(path = "/UploadFoodImage", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Attach pictures to a dish named by a text part",
-            description = "The shape the .NET original had: an array of file parts next to a "
-                    + "plain text part carrying the dish id.")
+            description = "An array of file parts next to a plain text part carrying the dish id.")
     @ApiResponse(responseCode = "200", description = "What was stored")
     @ApiResponse(responseCode = "400", description = "foodId is missing or not a UUID, or a file "
             + "part is empty or nameless",
@@ -266,7 +262,7 @@ public class FoodsController {
             description = """
                     File parts next to an object part that travels as its own application/json \
                     section, as the encoding block says. The caption count has to match the file \
-                    count, which is a branch only a correctly serialised JSON part reaches.""")
+                    count.""")
     @ApiResponse(responseCode = "200", description = "What was stored")
     @ApiResponse(responseCode = "400", description = "A part is missing or unreadable, or the "
             + "caption count does not match the file count",

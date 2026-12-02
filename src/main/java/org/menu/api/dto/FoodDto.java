@@ -22,7 +22,7 @@ public class FoodDto {
     @Size(max = 2000, message = "must be at most 2000 characters")
     private String description;
 
-    @Schema(description = "The recipe, spelled the way the .NET original spelled it", nullable = true)
+    @Schema(description = "The recipe", nullable = true)
     @Size(max = 4000, message = "must be at most 4000 characters")
     private String recept;
 

@@ -6,8 +6,8 @@ import org.springframework.http.HttpStatus;
  * An expected failure: something the client did that this API has a considered answer for.
  *
  * <p>Every subclass fixes its own status, and {@code ApiExceptionHandler} turns the lot into
- * {@code ErrorDto}. Anything that is <em>not</em> one of these is a genuine fault and is left to
- * surface as a 500, which is the whole point of pointing a fuzzer at this application.
+ * {@code ErrorDto}. Anything that is <em>not</em> one of these is a genuine bug and is left to
+ * surface as a 500.
  */
 public abstract class ApiException extends RuntimeException {
 

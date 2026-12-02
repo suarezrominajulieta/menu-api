@@ -11,15 +11,9 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * The bytes of an accepted upload, held as a row rather than as a file.
  *
- * <p>Everything else in this application is dropped when the process ends, because the database
- * is in memory and the schema is created and dropped with it. Uploads used to be the one
- * exception: they outlived the run that made them, and since every path that deletes one starts
- * from a row that no longer existed, nobody was ever going to remove them. Keeping them here
- * puts them under the same rule as the rest — a restart is a clean slate, with nothing to sweep
- * up afterwards.
- *
- * <p>The cost is that the bytes now sit in the heap instead of on a disk, which is why the budget
- * in {@link org.menu.api.service.FileStorageService} matters more than it did, not less.
+ * <p>Like everything else here it lives in the in-memory database, so it goes when the process
+ * does. The bytes sit in the heap, which is why {@link org.menu.api.service.FileStorageService}
+ * keeps them within a budget.
  */
 @Entity
 @Table(name = "stored_file")

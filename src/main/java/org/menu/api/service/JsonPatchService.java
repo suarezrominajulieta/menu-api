@@ -63,7 +63,7 @@ public class JsonPatchService {
         try {
             patched = JsonPatch.fromJson(patch).apply(document);
         } catch (JsonPatchException e) {
-            // Everything reachable here is the patch disagreeing with the document: a failed
+            // Anything thrown here is the patch disagreeing with the document: a failed
             // test, or a pointer whose parent is not there.
             throw new PatchFailedException("the patch does not apply to this document: "
                     + e.getMessage());

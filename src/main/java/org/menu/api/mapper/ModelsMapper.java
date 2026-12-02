@@ -86,8 +86,7 @@ public class ModelsMapper {
     /**
      * The stored file name behind a {@code filePath}.
      *
-     * <p>The .NET original mapped this direction by storing the whole {@code filePath} as the
-     * file name, so a round trip kept prefixing itself. Here the prefix is stripped back off.
+     * <p>The prefix is stripped back off, so that a round trip does not keep prefixing it.
      */
     public String toFileName(String filePath) {
         if (filePath == null) {

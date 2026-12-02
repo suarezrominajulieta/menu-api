@@ -46,9 +46,7 @@ public class Food {
     private Category category;
 
     /**
-     * Oldest first, always. Without the ordering the list came back in whatever order the
-     * database happened to return, which makes two runs of the same fuzzer disagree about a
-     * response body that is in fact the same.
+     * Oldest first, always, so the same data always gives the same response body.
      */
     @OneToMany(mappedBy = "food", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sequence ASC")

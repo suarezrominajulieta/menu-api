@@ -2,7 +2,7 @@
   "openapi": "3.0.1",
   "info": {
     "title": "menu-api",
-    "description": "A restaurant menu API, loosely ported from the .NET Menu.API of the EvoMaster benchmark. It exists to be fuzzed: the multipart upload endpoints and the JSON Patch endpoints both fan out into many distinguishable status codes on purpose.",
+    "description": "A restaurant menu API: categories, dishes and their pictures, with multipart uploads and JSON Patch (RFC 6902) updates.",
     "version": "1.0.0"
   },
   "servers": [
@@ -371,7 +371,7 @@
           "FoodPictures"
         ],
         "summary": "Replace a picture's bytes",
-        "description": "A multipart body on a PUT rather than a POST, which is the point of this endpoint existing at all.",
+        "description": "The new file goes in a multipart body; the picture keeps its id, caption and display order.",
         "operationId": "replaceContent",
         "parameters": [
           {
@@ -799,7 +799,7 @@
           "Foods"
         ],
         "summary": "A page of dishes",
-        "description": "The original took count and skip as optional path segments, which collided with the id route and made GET /Foods/{id} unreachable. They are query parameters here.",
+        "description": "Paged with the count and skip query parameters.",
         "operationId": "getAll",
         "parameters": [
           {
@@ -937,7 +937,7 @@
           "Foods"
         ],
         "summary": "Attach several pictures, described by a JSON part",
-        "description": "File parts next to an object part that travels as its own application/json section, as the encoding block says. The caption count has to match the file count, which is a branch only a correctly serialised JSON part reaches.",
+        "description": "File parts next to an object part that travels as its own application/json section, as the encoding block says. The caption count has to match the file count.",
         "operationId": "uploadPictureBatch",
         "parameters": [
           {
@@ -1420,7 +1420,7 @@
           "Foods"
         ],
         "summary": "Attach pictures to a dish named by a text part",
-        "description": "The shape the .NET original had: an array of file parts next to a plain text part carrying the dish id.",
+        "description": "An array of file parts next to a plain text part carrying the dish id.",
         "operationId": "uploadFoodImage",
         "requestBody": {
           "content": {
@@ -2038,7 +2038,7 @@
           "Currency"
         ],
         "summary": "One currency by code",
-        "description": "Case insensitive, as the original lookup was. The original had this lookup but never exposed it.",
+        "description": "The code is matched case insensitively.",
         "operationId": "getByCode",
         "parameters": [
           {
@@ -2192,7 +2192,7 @@
             "maxLength": 4000,
             "minLength": 0,
             "type": "string",
-            "description": "The recipe, spelled the way the .NET original spelled it",
+            "description": "The recipe",
             "nullable": true
           },
           "pictures": {

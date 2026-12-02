@@ -80,8 +80,8 @@ public class FoodPictureService {
     }
 
     /**
-     * {@code POST /api/v1/Foods/UploadFoodImage}: the shape the .NET original had, with the dish
-     * named by a text part rather than by the path.
+     * {@code POST /api/v1/Foods/UploadFoodImage}: the dish is named by a text part rather than
+     * by the path.
      */
     public UploadResultDto uploadMany(String foodId, List<MultipartFile> files) {
         if (foodId == null || foodId.isBlank()) {
@@ -122,8 +122,7 @@ public class FoodPictureService {
     /**
      * {@code POST /api/v1/Foods/{id}/pictures/batch}: files next to a JSON part.
      *
-     * <p>The caption count has to match the file count. That branch is only reachable when the
-     * JSON part actually arrived as JSON, which is the thing this endpoint is here to tell apart.
+     * <p>The caption count has to match the file count.
      */
     public UploadResultDto uploadBatch(UUID foodId,
                                        List<MultipartFile> files,
@@ -183,10 +182,8 @@ public class FoodPictureService {
      * Drops the oldest pictures of a dish until it is back inside its limit, file and row
      * together.
      *
-     * <p>Without this the row count is unbounded even though the file store is not: a client
-     * that keeps uploading to one dish makes every later {@code GET /Foods} carry every picture
-     * it ever sent, at about 127 bytes each, for the rest of the run. Those bytes buy no
-     * coverage and cost time on an endpoint a fuzzer calls constantly.
+     * <p>Without this the row count is unbounded even though the file store is not, and every
+     * later {@code GET /Foods} would carry every picture ever sent to the dish.
      *
      * <p>As with the file store this evicts rather than refusing, so no status code depends on
      * how much a run has already uploaded, and the newest upload is always the one kept.

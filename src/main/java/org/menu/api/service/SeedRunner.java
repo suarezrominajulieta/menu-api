@@ -20,13 +20,11 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Fills an empty database from {@code src/main/resources/setup}, so that a fuzzer arriving at a
- * freshly started instance finds something to read, delete and patch.
+ * Fills an empty database from {@code src/main/resources/setup}, so that a freshly started
+ * instance has data to read, delete and patch.
  *
  * <p>Idempotent: each table is only touched when it is empty. The pictures the seed names are
- * rows only; the twenty jpegs the .NET original shipped are not carried here, so
- * {@code /pictures/1.jpg} names a file that was never written. Nothing in this API serves those
- * bytes back, so nothing depends on them existing.
+ * rows only, with no bytes behind them; nothing in this API serves those bytes back.
  */
 @Component
 public class SeedRunner implements ApplicationRunner {

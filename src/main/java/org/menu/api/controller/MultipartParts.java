@@ -16,7 +16,7 @@ import java.util.List;
  * API is built to expose: a part only counts as a file when its {@code Content-Disposition}
  * carries a {@code filename}, and a part that arrives without one shows up as an ordinary form
  * field instead. Bound as a parameter that difference turns into whichever error the resolver
- * happens to raise; read here it is a branch with a message of its own.
+ * happens to raise; read here it gets a message of its own.
  */
 final class MultipartParts {
 
@@ -97,9 +97,8 @@ final class MultipartParts {
     /**
      * An object part, sent as its own {@code application/json} section of the body.
      *
-     * <p>Whether that content type is there at all is the thing worth checking: a client that
-     * ignores the {@code encoding} block of the schema will send this part as plain text, and
-     * that is a 415 rather than a parse failure.
+     * <p>A part sent without that content type, for instance as plain text, is a 415 rather than
+     * a parse failure.
      */
     static <T> T json(MultipartHttpServletRequest request,
                       String name,

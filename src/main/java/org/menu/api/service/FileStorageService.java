@@ -18,26 +18,14 @@ import java.util.UUID;
 /**
  * Keeps the bytes of accepted uploads, under names this class picks and within a fixed budget.
  *
- * <p><b>Nothing is written to disk.</b> An upload becomes a row in the same in-memory database as
- * everything else, so it lives exactly as long as the process does. That is the whole point: a
- * restart is a clean slate, and there is never anything left to sweep up. On disk the files
- * outlived the run that made them, and because every path that deletes one starts from a row the
- * restart had already dropped, nothing was ever going to remove them again.
+ * <p>Nothing is written to disk: an upload becomes a row in the in-memory database. The name a
+ * client sent is never used to build anything; it survives only as a column.
  *
- * <p>The name a client sent is still never used to build anything. It survives only as a column,
- * and the storage name is generated here.
- *
- * <p><b>The budget.</b> A client that has learned to emit real image bytes gets every upload
- * accepted, and each acceptance costs memory now rather than disk — so the limit matters more
- * than it did, not less. The store keeps at most {@code menu.pictures.max-files} rows and
- * {@code menu.pictures.max-bytes} bytes, and drops the oldest to stay inside both.
- *
- * <p>Dropping the oldest rather than refusing the newest is deliberate. A refusal would depend on
- * how much a run had already uploaded, which would make two runs of the same fuzzer answer
- * differently to the same request — the one thing a measurement setup cannot afford. Eviction
- * leaves every documented status code exactly where it was. A picture row whose bytes have been
- * evicted still reads back fine, because nothing here ever serves those bytes: it is the same
- * state the twenty seeded pictures are in from the start.
+ * <p>The store keeps at most {@code menu.pictures.max-files} rows and
+ * {@code menu.pictures.max-bytes} bytes, and drops the oldest to stay inside both. Dropping the
+ * oldest rather than refusing the newest is deliberate: a refusal would depend on how much had
+ * already been uploaded, so the same request could get a different answer. A picture row whose
+ * bytes have been evicted still reads back fine, because nothing here serves those bytes.
  */
 @Service
 @Transactional
@@ -63,8 +51,8 @@ public class FileStorageService {
         try {
             content = file.getBytes();
         } catch (IOException e) {
-            // Reading back a part the container already buffered is not something a client can
-            // provoke, so this is a genuine fault and travels as one.
+            // Reading back a part the container already buffered cannot fail because of the
+            // request, so this is a genuine bug and travels as one.
             throw new UncheckedIOException(e);
         }
         String storedName = storedName(file.getOriginalFilename());
@@ -141,9 +129,7 @@ public class FileStorageService {
             return "upload";
         }
         String cleaned = originalName.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "_");
-        // A run of dots collapses to one. Nothing here is a path segment any more, so ".." is
-        // already inert, but a stored name that cannot contain it at all is a property worth
-        // being able to state plainly.
+        // A run of dots collapses to one, so a stored name never contains "..".
         cleaned = cleaned.replaceAll("\\.{2,}", ".");
         // Leading dots would otherwise read oddly in a filePath.
         cleaned = cleaned.replaceAll("^\\.+", "");

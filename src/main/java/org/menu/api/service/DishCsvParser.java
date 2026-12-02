@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * Reads the {@code DishID,Type,Name,Description,Price} format of {@code setup/dishes.csv}.
  *
- * <p>Plain comma splitting, the way the .NET seed did it: the format has no quoting, and commas
+ * <p>Plain comma splitting: the format has no quoting, and commas
  * inside a description are written as colons and put back here. The seed and the import endpoint
  * share this so that a file taken straight out of {@code src/main/resources/setup} can be posted
  * back to {@code /api/v1/Foods/import} and land the same way.

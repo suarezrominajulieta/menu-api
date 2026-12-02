@@ -75,8 +75,8 @@ Swagger UI is at `/swagger-ui.html`, and `/` redirects there.
 | `GET` | `/Info` | 200 (`text/plain`) |
 
 Every path also answers `405` to a method it does not have and `415` to a body in a media
-type it does not take. A `500` is never a documented answer: anything that produces one is
-a fault, which is the point of pointing a fuzzer at this.
+type it does not take. No operation documents a `500`: one only appears when something goes
+wrong that the API does not handle, so any `500` is a bug.
 
 That is the whole of `openapi.json`. One further route is not in it: `GET /` is a redirect
 to the Swagger UI, not an operation.
@@ -107,9 +107,8 @@ added**. Nothing the original had was dropped.
 
 Only two changed shape: **#6**, where paging moved into query parameters, and **#14**,
 whose target moved because springdoc serves the UI here. Everything else that differs is a
-status code, and the reasons for those are in
-[the divergence table](#where-this-diverges-from-the-net-original). #14 is the one route
-missing from `openapi.json`: it is a redirect, not an operation.
+status code. #14 is the one route missing from `openapi.json`: it is a redirect, not an
+operation.
 
 ### The twelve that are new
 
@@ -349,33 +348,6 @@ The same mistake can land on a different code depending on how it got there, and
 deliberate: an unknown `categoryId` is a `400` on `POST /Foods`, where it is part of a
 malformed request, and a `409` through `PATCH`, where the request was fine and only
 disagrees with what is stored.
-
-## Where this diverges from the .NET original
-
-Fidelity is a guide here, not a contract; the two versions are never compared directly.
-The shape of the API is kept, and the places where the original did something expensive to
-port or simply pathological are these. Which routes came from the original and which are
-new is a separate question, answered in
-[What was ported, and what is new](#what-was-ported-and-what-is-new).
-
-| Original .NET | Here | Why |
-|---|---|---|
-| `Commit()` returns true only when `SaveChanges() == 1`, so a `POST` with nested children saves and then answers 400 | Saved means 2xx | Reproducing it under JPA means counting rows through Hibernate statistics, and it only ever mattered for comparing against the original |
-| An absent id gives 204 on Categories and 500 on Foods (`Entry(null)`) | 404 everywhere | The 500 was a disguised null dereference; 404 is just as much a branch and a good deal cleaner |
-| Paging in the path, `/Foods/{count?}/{skip?}`, colliding with `/Foods/{id}` and answering 500 on an ambiguous route | `?count=&skip=` | The collision made `GET /Foods/{id}` unreachable, and that endpoint is where PATCH and the uploads start |
-| A negative `count` or `skip` reaches the database and comes back as a 500 | 400 with an `ErrorDto` | An explicit branch instead of a driver error |
-| `POST` answers 200 with no body | 201 with a `Location` | It hands back the id of what was just created, which every PATCH and upload then needs |
-| Unhandled exceptions escape as bare 500s | `ApiExceptionHandler` with an `ErrorDto` | Expected failures get their 4xx; **unexpected ones still escape as 500s**, deliberately, because those are the faults worth reporting |
-| `FoodPictureDto` maps back by storing the whole `filePath` as the file name | The `/pictures/` prefix is stripped on the way in | The original round trip kept prefixing itself |
-| `Category.ShortName` is `[NotMapped]` and in no DTO | Dropped | It was never reachable |
-| No icon on a category | `iconPath`, set by endpoint 4 | Without it the icon upload has no observable effect |
-| No allergen sheet on a dish | `allergenSheetPath`, set by endpoint 7 | The same reason |
-| Uploads are written under `wwwroot/pictures/` | Held as rows in the in-memory database | They are then dropped with the process, like every other piece of state here. On disk they outlived the run that made them and nothing would ever delete them, because every delete path starts from a row the restart had already dropped |
-| `FoodPictureDto` is `{id, filePath}` only | `GET`/`PATCH /FoodPictures/{id}` answer with the fuller record | `{id, filePath}` is entirely server-owned, which would leave the PATCH endpoint nothing to patch |
-
-The 20 `.jpg` files the original shipped under `wwwroot/pictures/` are **not** carried
-here. The seed records their names, so `/pictures/1.jpg` names a file that was never
-written; nothing in this API serves those bytes back, so nothing depends on them.
 
 ## Tests
 

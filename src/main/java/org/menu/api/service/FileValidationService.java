@@ -14,10 +14,8 @@ import java.util.Set;
  * Every rule an uploaded part has to satisfy, and a distinct status code for each way of
  * breaking one.
  *
- * <p>The codes are not interchangeable and the duplication between them is deliberate: each
- * rejection is a branch a fuzzer either reaches or does not, and collapsing them all into one
- * 400 would make the whole set indistinguishable from outside. A client that never sends a
- * {@code filename}, or always sends plausible bytes, will simply not get here.
+ * <p>The codes are not interchangeable: collapsing them all into one 400 would leave the client
+ * unable to tell from the response what was wrong.
  */
 @Service
 public class FileValidationService {
@@ -40,8 +38,8 @@ public class FileValidationService {
             Set.of("image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp");
 
     /**
-     * Checks one part, in an order chosen so that every rule below stays reachable: what the
-     * name says comes before what the bytes say.
+     * Checks one part. What the name says is checked before what the bytes say, so that no rule
+     * hides another.
      */
     public void validate(MultipartFile file, String partName) {
         String originalName = checkName(file, partName);
@@ -122,11 +120,7 @@ public class FileValidationService {
     /**
      * A PDF part: the name rules every upload gets, then what the bytes have to look like.
      *
-     * <p>Both byte checks are ASCII on purpose. {@code %PDF-} at the start and {@code %%EOF} near
-     * the end survive being carried through a UTF-8 {@code String}, where a PNG's {@code 0x89}
-     * or a JPEG's {@code 0xFF} do not. So this endpoint and the PNG icon endpoint make a pair:
-     * the same shape of request, one signature that survives text encoding and one that cannot.
-     * A client that clears this one and never the other is sending binary parts as text.
+     * <p>The bytes have to start with {@code %PDF-} and carry {@code %%EOF} near the end.
      */
     public void validatePdf(MultipartFile file, String partName) {
         String originalName = checkName(file, partName);
@@ -149,8 +143,8 @@ public class FileValidationService {
         if (!startsWith(head(file, 5), 0x25, 0x50, 0x44, 0x46, 0x2D)) {
             throw new UnprocessableEntityException("the file does not start with a PDF header");
         }
-        // The deeper branch: anything can open with five right bytes, but only a document that
-        // was written through to the end carries the trailer.
+        // Anything can open with five right bytes, but only a document that was written through
+        // to the end carries the trailer.
         if (!tailContains(file, PDF_TRAILER, PDF_TRAILER_WINDOW)) {
             throw new UnprocessableEntityException(
                     "the file has a PDF header but no %%EOF trailer, so it is not a whole document");
@@ -209,8 +203,8 @@ public class FileValidationService {
 
     /**
      * Anything that reads as a path rather than a bare name, however it is spelled. Nothing is
-     * written to a filesystem any more, so this is about refusing the shape of the attack and
-     * keeping the branch a client can reach, not about guarding a directory.
+     * written to a filesystem, so this refuses the shape of the attack rather than guarding a
+     * directory.
      */
     private static boolean looksLikeTraversal(String name) {
         return name.contains("/")

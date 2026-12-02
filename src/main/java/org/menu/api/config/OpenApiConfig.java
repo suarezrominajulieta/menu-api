@@ -29,10 +29,8 @@ public class OpenApiConfig {
                 .title("menu-api")
                 .version("1.0.0")
                 .description("""
-                        A restaurant menu API, loosely ported from the .NET Menu.API of the \
-                        EvoMaster benchmark. It exists to be fuzzed: the multipart upload \
-                        endpoints and the JSON Patch endpoints both fan out into many \
-                        distinguishable status codes on purpose."""));
+                        A restaurant menu API: categories, dishes and their pictures, with \
+                        multipart uploads and JSON Patch (RFC 6902) updates."""));
     }
 
     /**
@@ -40,8 +38,7 @@ public class OpenApiConfig {
      * annotation on a controller would ever mention them, and every operation can produce both.
      *
      * <p>The handler also lets anything unexpected surface as a 500, and that one is deliberately
-     * left undeclared: this is a fuzzing target, and a 500 is a fault to be reported, not a
-     * documented answer a tool should accept.
+     * left undeclared: a 500 is a bug, not a documented answer.
      */
     @Bean
     public OpenApiCustomizer handlerWideResponsesCustomizer() {

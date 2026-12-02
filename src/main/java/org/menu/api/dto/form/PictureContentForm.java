@@ -3,8 +3,7 @@ package org.menu.api.dto.form;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * Body of {@code PUT /api/v1/FoodPictures/{id}/content}. A single file part on a PUT, which is
- * there to catch a client that only ever emits multipart bodies on POST.
+ * Body of {@code PUT /api/v1/FoodPictures/{id}/content}: a single file part.
  */
 @Schema(description = "The replacement image")
 public class PictureContentForm {

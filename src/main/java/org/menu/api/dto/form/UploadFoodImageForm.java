@@ -4,11 +4,11 @@ import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * Body of {@code POST /api/v1/Foods/UploadFoodImage}: the shape the .NET original had.
+ * Body of {@code POST /api/v1/Foods/UploadFoodImage}: files plus the id of their dish.
  *
  * <p>These form classes exist only to be named from {@code @RequestBody(schema = ...)}. Nothing
  * binds to them: springdoc will not emit a multipart schema, let alone an {@code encoding} block,
- * for bare {@code @RequestPart} parameters, and that schema is the whole point of this project.
+ * for bare {@code @RequestPart} parameters.
  */
 @Schema(description = "Several pictures plus the dish they belong to")
 public class UploadFoodImageForm {

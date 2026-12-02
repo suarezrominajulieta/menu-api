@@ -23,8 +23,7 @@ import java.util.UUID;
 /**
  * {@code POST /api/v1/Foods/import}: a text/csv part plus a boolean part.
  *
- * <p>The parser behind it is the deepest branch any single upload reaches, and a dry run walks
- * every one of those branches without storing anything.
+ * <p>With {@code dryRun} the file is parsed and checked, but nothing is stored.
  */
 @Service
 @Transactional

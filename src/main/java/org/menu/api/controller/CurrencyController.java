@@ -36,8 +36,7 @@ public class CurrencyController {
 
     @GetMapping("/{code}")
     @Operation(summary = "One currency by code",
-            description = "Case insensitive, as the original lookup was. The original had this "
-                    + "lookup but never exposed it.")
+            description = "The code is matched case insensitively.")
     @ApiResponse(responseCode = "200", description = "The currency")
     @ApiResponse(responseCode = "404", description = "No currency with that code",
             content = @Content(schema = @Schema(implementation = ErrorDto.class)))
