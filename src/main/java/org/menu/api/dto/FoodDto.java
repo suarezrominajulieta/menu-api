@@ -1,5 +1,6 @@
 package org.menu.api.dto;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Size;
 
@@ -17,10 +18,11 @@ public class FoodDto {
     @Size(max = 255, message = "must be at most 255 characters")
     private String name;
 
+    @Schema(nullable = true)
     @Size(max = 2000, message = "must be at most 2000 characters")
     private String description;
 
-    @Schema(description = "The recipe, spelled the way the .NET original spelled it")
+    @Schema(description = "The recipe, spelled the way the .NET original spelled it", nullable = true)
     @Size(max = 4000, message = "must be at most 4000 characters")
     private String recept;
 
@@ -38,11 +40,12 @@ public class FoodDto {
     @Schema(example = "USD", description = "ISO code, has to be one listed by /api/v1/Currency")
     private String currency;
 
-    @Schema(description = "Pictures to detach, honoured on PUT only")
+    @ArraySchema(arraySchema = @Schema(description = "Pictures to detach, honoured on PUT only",
+            nullable = true))
     private List<FoodPictureDto> deletedPictures;
 
     @Schema(description = "Public path of the allergen sheet. Read only; set by the PDF upload.",
-            example = "/pictures/1700000000000_...-allergens.pdf")
+            example = "/pictures/1700000000000_...-allergens.pdf", nullable = true)
     private String allergenSheetPath;
 
     public UUID getId() {

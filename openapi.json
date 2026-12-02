@@ -389,6 +389,11 @@
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/PictureContentForm"
+              },
+              "encoding": {
+                "file": {
+                  "contentType": "image/jpeg, image/png, image/gif, image/webp"
+                }
               }
             }
           },
@@ -1083,6 +1088,9 @@
                 "$ref": "#/components/schemas/SinglePictureForm"
               },
               "encoding": {
+                "file": {
+                  "contentType": "image/jpeg, image/png, image/gif, image/webp"
+                },
                 "caption": {
                   "contentType": "text/plain"
                 },
@@ -2148,11 +2156,13 @@
             "maxLength": 255,
             "minLength": 0,
             "type": "string",
+            "nullable": true,
             "example": "White"
           },
           "iconPath": {
             "type": "string",
             "description": "Public path of the uploaded icon. Read only; set by the icon upload.",
+            "nullable": true,
             "example": "/pictures/1700000000000_...-icon.png"
           }
         },
@@ -2175,13 +2185,15 @@
           "description": {
             "maxLength": 2000,
             "minLength": 0,
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "recept": {
             "maxLength": 4000,
             "minLength": 0,
             "type": "string",
-            "description": "The recipe, spelled the way the .NET original spelled it"
+            "description": "The recipe, spelled the way the .NET original spelled it",
+            "nullable": true
           },
           "pictures": {
             "type": "array",
@@ -2209,6 +2221,7 @@
           "deletedPictures": {
             "type": "array",
             "description": "Pictures to detach, honoured on PUT only",
+            "nullable": true,
             "items": {
               "$ref": "#/components/schemas/FoodPictureDto"
             }
@@ -2216,6 +2229,7 @@
           "allergenSheetPath": {
             "type": "string",
             "description": "Public path of the allergen sheet. Read only; set by the PDF upload.",
+            "nullable": true,
             "example": "/pictures/1700000000000_...-allergens.pdf"
           }
         },
@@ -2283,7 +2297,8 @@
           },
           "originalFileName": {
             "type": "string",
-            "description": "The name the client sent. Read only."
+            "description": "The name the client sent. Read only.",
+            "nullable": true
           },
           "length": {
             "type": "integer",
@@ -2293,23 +2308,27 @@
           "contentType": {
             "type": "string",
             "description": "Read only",
+            "nullable": true,
             "example": "image/jpeg"
           },
           "caption": {
             "maxLength": 255,
             "minLength": 0,
             "type": "string",
+            "nullable": true,
             "example": "front view"
           },
           "displayOrder": {
             "type": "integer",
             "format": "int32",
+            "nullable": true,
             "example": 1
           },
           "foodId": {
             "type": "string",
             "description": "The dish this picture belongs to. Read only.",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           }
         },
         "description": "A stored picture, in full"

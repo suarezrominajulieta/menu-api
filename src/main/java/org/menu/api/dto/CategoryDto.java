@@ -15,12 +15,12 @@ public class CategoryDto {
     @Size(max = 255, message = "must be at most 255 characters")
     private String name;
 
-    @Schema(example = "White")
+    @Schema(example = "White", nullable = true)
     @Size(max = 255, message = "must be at most 255 characters")
     private String color;
 
     @Schema(description = "Public path of the uploaded icon. Read only; set by the icon upload.",
-            example = "/pictures/1700000000000_...-icon.png")
+            example = "/pictures/1700000000000_...-icon.png", nullable = true)
     private String iconPath;
 
     public UUID getId() {

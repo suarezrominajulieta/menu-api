@@ -20,23 +20,23 @@ public class FoodPictureDetailDto {
     @Schema(example = "/pictures/1.jpg", description = "Read only")
     private String filePath;
 
-    @Schema(description = "The name the client sent. Read only.")
+    @Schema(description = "The name the client sent. Read only.", nullable = true)
     private String originalFileName;
 
     @Schema(description = "Size in bytes. Read only.")
     private long length;
 
-    @Schema(example = "image/jpeg", description = "Read only")
+    @Schema(example = "image/jpeg", description = "Read only", nullable = true)
     private String contentType;
 
-    @Schema(example = "front view")
+    @Schema(example = "front view", nullable = true)
     @Size(max = 255, message = "must be at most 255 characters")
     private String caption;
 
-    @Schema(example = "1")
+    @Schema(example = "1", nullable = true)
     private Integer displayOrder;
 
-    @Schema(description = "The dish this picture belongs to. Read only.")
+    @Schema(description = "The dish this picture belongs to. Read only.", nullable = true)
     private UUID foodId;
 
     public UUID getId() {

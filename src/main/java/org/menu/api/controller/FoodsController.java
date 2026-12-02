@@ -243,6 +243,8 @@ public class FoodsController {
                     mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
                     schema = @Schema(implementation = SinglePictureForm.class),
                     encoding = {
+                            @Encoding(name = "file", contentType = "image/jpeg, image/png, "
+                                    + "image/gif, image/webp"),
                             @Encoding(name = "caption", contentType = "text/plain"),
                             @Encoding(name = "displayOrder", contentType = "text/plain")
                     }))
