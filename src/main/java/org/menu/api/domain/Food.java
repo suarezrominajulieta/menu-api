@@ -29,7 +29,7 @@ public class Food {
     @Column(length = 2000)
     private String description;
 
-    /** The recipe. Spelled the way the .NET original spelled it. */
+    /** The recipe. */
     @Column(length = 4000)
     private String recept;
 

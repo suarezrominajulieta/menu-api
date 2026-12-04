@@ -15,8 +15,7 @@
     <artifactId>menu-api</artifactId>
     <version>1.0.0</version>
     <name>menu-api</name>
-    <description>A restaurant menu REST API used as a case study for REST API fuzzing research,
-        built around multipart/form-data uploads and JSON Patch</description>
+    <description>A restaurant menu REST API, with multipart/form-data uploads and JSON Patch</description>
 
     <properties>
         <java.version>21</java.version>

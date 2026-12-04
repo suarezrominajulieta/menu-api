@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The base API: the CRUD the .NET original had, with the status codes this port gives it. */
+/** The base API: CRUD over categories, dishes and currencies. */
 class CrudTest extends MenuApiTestBase {
 
     // ----- categories --------------------------------------------------------------------
@@ -128,8 +128,8 @@ class CrudTest extends MenuApiTestBase {
     }
 
     @Test
-    @DisplayName("GET /Foods/{id} is reachable, which it was not in the original")
-    void singleFoodIsReachable() throws Exception {
+    @DisplayName("GET /Foods/{id} answers with the dish")
+    void singleFoodIsReturned() throws Exception {
         UUID categoryId = createCategory("Readable");
         UUID foodId = createFood(categoryId, "A dish", "4.50");
 
@@ -233,7 +233,7 @@ class CrudTest extends MenuApiTestBase {
     }
 
     @Test
-    @DisplayName("an unknown dish is 404 on every verb, where the original gave 500")
+    @DisplayName("an unknown dish is 404 on every verb")
     void unknownFoodIsNotFound() throws Exception {
         UUID id = absentId();
         mvc.perform(get("/api/v1/Foods/{id}", id)).andExpect(status().isNotFound());

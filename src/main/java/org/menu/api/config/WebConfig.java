@@ -21,7 +21,7 @@ public class WebConfig implements WebMvcConfigurer {
 
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
-        // The original redirected its root at the Swagger UI; so does this.
+        // The root leads to the Swagger UI.
         registry.addRedirectViewController("/", "/swagger-ui.html");
     }
 }

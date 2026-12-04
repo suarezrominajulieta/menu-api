@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * The published schema is what a black box client has to go on, so it is worth being exact about.
+ * The published schema is the contract clients are written against, so it has to be exact.
  *
  * <p>In particular the multipart bodies are declared by hand on each controller method, with an
  * explicit {@code encoding} block where a part carries a content type of its own: springdoc will

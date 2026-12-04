@@ -186,7 +186,7 @@ public class FoodPictureService {
      * later {@code GET /Foods} would carry every picture ever sent to the dish.
      *
      * <p>As with the file store this evicts rather than refusing, so no status code depends on
-     * how much a run has already uploaded, and the newest upload is always the one kept.
+     * how much has already been uploaded, and the newest upload is always the one kept.
      */
     private void trim(Food food) {
         List<FoodPicture> pictures = food.getPictures();

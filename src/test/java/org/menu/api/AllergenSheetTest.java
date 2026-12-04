@@ -19,8 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * {@code POST /api/v1/Foods/{id}/allergens}, and the reason it exists: to stand next to the PNG
- * icon endpoint as the half of a pair whose signature survives a body sent as text.
+ * {@code POST /api/v1/Foods/{id}/allergens}: the allergen sheet of a dish, as a PDF.
  */
 class AllergenSheetTest extends MenuApiTestBase {
 
@@ -76,12 +75,10 @@ class AllergenSheetTest extends MenuApiTestBase {
     }
 
     @Test
-    @DisplayName("the pair: a PDF survives being sent as UTF-8 text, a PNG does not")
-    void textEncodedBodiesTellThemApart() throws Exception {
-        // This is the property the endpoint is here for, written down as a test so it cannot
-        // quietly stop being true. Both requests below are what a client produces when it
-        // renders a binary part as a String: the PDF still passes, because its signature is
-        // ASCII; the icon cannot, because a PNG begins with 0x89.
+    @DisplayName("a PDF signature survives being sent as UTF-8 text, a PNG signature does not")
+    void signaturesOfTextEncodedBodies() throws Exception {
+        // Both requests below carry a binary part rendered as a String: the PDF still passes,
+        // because its signature is ASCII; the icon does not, because a PNG begins with 0x89.
         UUID foodId = aDish();
         mvc.perform(upload(foodId)
                         .file(sheet("allergens.pdf", "application/pdf", throughUtf8(pdf()))))

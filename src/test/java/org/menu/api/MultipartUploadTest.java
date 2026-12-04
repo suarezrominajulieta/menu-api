@@ -16,11 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The six multipart endpoints, and one test per row of the file validation table.
- *
- * <p>The table is the reason this project exists: every rejection has a status code of its own,
- * so a client that gets the body right and a client that gets it wrong can be told apart from
- * the outside without reading any logs.
+ * The multipart endpoints, and one test per row of the file validation table in the README.
  */
 class MultipartUploadTest extends MenuApiTestBase {
 
@@ -560,7 +556,7 @@ class MultipartUploadTest extends MenuApiTestBase {
         @DisplayName("a double extension is 415")
         void doubleExtension() throws Exception {
             // The last extension is what decides the type, so shell.png.jsp is already caught by
-            // the allowed-extension rule above. This branch is the other spelling of the trick:
+            // the allowed-extension rule above. This is the other spelling of the trick:
             // an acceptable extension on the outside with something else hidden behind it.
             mvc.perform(upload(aDish())
                             .file(new MockMultipartFile("file", "shell.jsp.png", "image/png",

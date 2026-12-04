@@ -12,8 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * One test per row of the JSON Patch branch table, because the point of the table is that each
- * row is distinguishable from the others from outside.
+ * One test per row of the JSON Patch table in the README.
  */
 class JsonPatchTest extends MenuApiTestBase {
 
@@ -74,7 +73,7 @@ class JsonPatchTest extends MenuApiTestBase {
                 .andExpect(jsonPath("$.recept").value("Patch me"));
     }
 
-    // ----- the branch table ----------------------------------------------------------------
+    // ----- the status table ----------------------------------------------------------------
 
     @Test
     @DisplayName("a patch aimed at a dish that does not exist is 404")

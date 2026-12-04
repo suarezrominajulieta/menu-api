@@ -1,24 +1,16 @@
 # menu-api
 
-A restaurant menu REST API, loosely ported from the .NET `Menu.API` of the EvoMaster
-benchmark ([chayxana/Restaurant-App](https://github.com/chayxana/Restaurant-App)).
+A REST API for a restaurant menu: categories, dishes, their pictures and the currencies they
+are priced in.
 
-The project is a case study for research on REST API fuzzing. Two things are being
-measured, and everything else in here exists to support them:
+- **File uploads** with `multipart/form-data`: pictures of a dish, category icons, allergen
+  sheets in PDF, and bulk import of dishes from CSV. Every reason for refusing a file has a
+  clear status code and message.
+- **Partial updates** with JSON Patch (RFC 6902) on categories, dishes and pictures.
 
-- **`multipart/form-data`.** Seven endpoints take multipart bodies between them, covering
-  primitive parts, file parts, array-of-file parts and an object part sent as its own
-  `application/json` section, plus per-part content types declared through the schema's
-  `encoding` block. Behind them sits one validation table where **every way of getting an
-  upload wrong has a status code of its own** — `400`, `403`, `409`, `413`, `415` and
-  `422` all mean different things here. A client that builds the body correctly and a
-  client that does not can be told apart from the outside, without reading any logs.
-- **JSON Patch (RFC 6902).** Three entities accept `application/json-patch+json`, and a
-  patch can fail in ten distinguishable ways.
-
-The database starts **seeded**, from the same CSV files the .NET original shipped, so a
-fuzzer arriving at a freshly started instance has rows to read, delete and patch straight
-away.
+The database starts **seeded** with a sample menu, so a freshly started instance has data to
+work with. The data model and the sample menu come from
+[chayxana/Restaurant-App](https://github.com/chayxana/Restaurant-App).
 
 ## Build and run
 
@@ -35,8 +27,8 @@ console is disabled. **Uploads are held in that database too, not on disk**, so 
 the process like everything else and nothing is ever left to clean up — see
 [Where the uploads go](#where-the-uploads-go-and-why-the-store-is-bounded).
 
-`openapi.json` in the repository root is the generated schema, so a black-box run needs
-nothing started. Regenerate it after changing any endpoint:
+`openapi.json` in the repository root is the generated schema, so it can be read without
+starting the API. Regenerate it after changing any endpoint:
 
 ```bash
 curl http://localhost:8080/v3/api-docs > openapi.json
@@ -81,144 +73,25 @@ wrong that the API does not handle, so any `500` is a bug.
 That is the whole of `openapi.json`. One further route is not in it: `GET /` is a redirect
 to the Swagger UI, not an operation.
 
-## What was ported, and what is new
-
-Twenty-six routes in total: **fourteen carried over** from the .NET original and **twelve
-added**. Nothing the original had was dropped.
-
-### The fourteen that were already there
-
-| # | Method | Path (here) | Status |
-|---|---|---|---|
-| 1 | `GET` | `/api/v1/Categories` | unchanged |
-| 2 | `GET` | `/api/v1/Categories/{id}` | unchanged (200/**404**, was 204) |
-| 3 | `POST` | `/api/v1/Categories` | unchanged (**201** + `Location`, was 200 with no body) |
-| 4 | `PUT` | `/api/v1/Categories/{id}` | unchanged |
-| 5 | `DELETE` | `/api/v1/Categories/{id}` | unchanged (**204**, was 200) |
-| 6 | `GET` | `/api/v1/Foods?count=&skip=` | **signature changed** — was `/Foods/{count?}/{skip?}` |
-| 7 | `GET` | `/api/v1/Foods/{id}` | unchanged — but **unreachable** before, colliding with #6 |
-| 8 | `POST` | `/api/v1/Foods` | unchanged (201 + `Location`) |
-| 9 | `POST` | `/api/v1/Foods/UploadFoodImage` | **carried over as it stood** — same path, same parts (`files[]` + `foodId`) |
-| 10 | `PUT` | `/api/v1/Foods/{id}` | unchanged, including the 304 and `deletedPictures` |
-| 11 | `DELETE` | `/api/v1/Foods/{id}` | unchanged (204, was 500 through `Entry(null)`) |
-| 12 | `GET` | `/api/v1/Currency` | unchanged, the same 162 currencies |
-| 13 | `GET` | `/Info` | unchanged, `Menu API` as plain text |
-| 14 | `GET` | `/` | unchanged — a redirect; only its target moved, to `/swagger-ui.html` |
-
-Only two changed shape: **#6**, where paging moved into query parameters, and **#14**,
-whose target moved because springdoc serves the UI here. Everything else that differs is a
-status code. #14 is the one route missing from `openapi.json`: it is a redirect, not an
-operation.
-
-### The twelve that are new
-
-**JSON Patch (3).** None of this existed:
-
-| Method | Path |
-|---|---|
-| `PATCH` | `/api/v1/Categories/{id}` |
-| `PATCH` | `/api/v1/Foods/{id}` |
-| `PATCH` | `/api/v1/FoodPictures/{id}` |
-
-**Multipart (6).** The original had `UploadFoodImage` and nothing else:
-
-| Method | Path | What it exercises |
-|---|---|---|
-| `POST` | `/api/v1/Foods/{id}/picture` | one file part next to optional primitive parts |
-| `POST` | `/api/v1/Foods/{id}/pictures/batch` | file parts next to an object part, via `encoding.metadata` |
-| `POST` | `/api/v1/Categories/{id}/icon` | a part content type pinned to `image/png` |
-| `POST` | `/api/v1/Foods/import` | a `text/csv` part next to a boolean part |
-| `PUT` | `/api/v1/FoodPictures/{id}/content` | a multipart body on a **PUT**, not a POST |
-| `POST` | `/api/v1/Foods/{id}/allergens` | a PDF part pinned to `application/pdf`, with an ASCII signature |
-
-**FoodPictures (2).**
-
-| Method | Path |
-|---|---|
-| `GET` | `/api/v1/FoodPictures/{id}` |
-| `DELETE` | `/api/v1/FoodPictures/{id}` |
-
-The original had the model, the table, the repository and the service for a picture, but
-**no controller**. `FoodPictureService` was reached from exactly two lines, both inside
-`FoodsController`: the upload, and the `deletedPictures` list of a `PUT`. So a picture had
-an id of its own and no URL of its own. Nothing could be patched, because there was no
-address to aim a `PATCH` at, and deleting one meant resending the whole dish with every one
-of its fields valid. Both of the old ways still work; these two are a shorter road to the
-same place.
-
-**Currency (1).**
-
-| Method | Path |
-|---|---|
-| `GET` | `/api/v1/Currency/{code}` |
-
-The most interesting of the twelve, because the logic was already written.
-`CurrencyProvider.GetByCode()` was there and was already case insensitive, and no
-controller ever called it. This gives it a URL, and nothing more: a 200/404 pair out of
-code that was already in the repository.
-
 ## The multipart endpoints
 
-| # | Endpoint | What it exercises |
+| # | Endpoint | What it takes |
 |---|---|---|
-| 1 | `POST /Foods/UploadFoodImage` | An array of file parts next to a text part. The shape the .NET original had. |
-| 2 | `POST /Foods/{id}/picture` | One file part next to two **optional** primitive parts. |
-| 3 | `POST /Foods/{id}/pictures/batch` | File parts next to an **object part** sent as `application/json`, via `encoding.metadata.contentType`. |
-| 4 | `POST /Categories/{id}/icon` | A file part whose content type is pinned to `image/png` by `encoding.icon.contentType`. |
-| 5 | `POST /Foods/import` | A `text/csv` file part next to a **boolean** part, in front of a real parser. |
-| 6 | `PUT /FoodPictures/{id}/content` | A multipart body on a **PUT**, to catch a client wired only to POST. |
-| 7 | `POST /Foods/{id}/allergens` | A PDF part pinned to `application/pdf`. The twin of 4 — see below. |
+| 1 | `POST /Foods/UploadFoodImage` | Several image files (`files`) and the id of their dish (`foodId`). |
+| 2 | `POST /Foods/{id}/picture` | One image file, with an optional caption and display order. |
+| 3 | `POST /Foods/{id}/pictures/batch` | Several image files next to a `metadata` part sent as `application/json`. |
+| 4 | `POST /Categories/{id}/icon` | A PNG file, with an optional color. |
+| 5 | `POST /Foods/import` | A `text/csv` file and a boolean `dryRun`. |
+| 6 | `PUT /FoodPictures/{id}/content` | One image file that replaces the stored one. |
+| 7 | `POST /Foods/{id}/allergens` | A PDF file. |
 
 Every file part declares its content type in the schema's `encoding` block. The four image
 endpoints that take any image (1, 2, 3 and 6) list the accepted types,
 `image/jpeg, image/png, image/gif, image/webp`; endpoints 4, 5 and 7 pin a single one. A
 client that reads `encoding` knows what kind of file each part has to carry.
 
-Endpoint 3 refuses a request whose caption count does not match its file count, and that
-branch is only reachable when the JSON part really did arrive as JSON. Endpoint 5 parses
-the CSV for real and, with `dryRun=true`, walks every branch of the parser while storing
-nothing.
-
-### Endpoints 4 and 7: telling text from bytes
-
-A client that renders each part to a `String` and sends the body as text cannot deliver every
-byte. Java strings hold characters, and Jersey encodes a `String` entity as UTF-8 whenever the
-`Content-Type` carries no `charset` — which a multipart `Content-Type` never does. Any byte
-from `0x80` up turns into two on the wire. For the signatures checked here that splits cleanly:
-
-| Format | Signature | Sent as UTF-8 text | Survives |
-|---|---|---|---|
-| PNG | `89 50 4E 47` | `C2 89 50 4E 47` | no |
-| JPEG | `FF D8 FF` | `C3 BF C3 98 C3 BF` | no |
-| GIF | `47 49 46 38` (`GIF8`) | unchanged | yes |
-| WEBP | `52 49 46 46` (`RIFF`) | unchanged | yes |
-| PDF | `25 50 44 46 2D` (`%PDF-`) | unchanged | yes |
-
-So endpoint 4 — a category icon pinned to `image/png` — **can never succeed** for such a
-client, however clever its content generation. Endpoint 7 is the same shape of request with
-the one difference that matters: a pinned content type, a signature check, and a signature that
-is plain ASCII. Its trailer check, `%%EOF` near the end, is ASCII too. Measured here, over
-HTTP:
-
-| | 4: icon (PNG) | 7: allergens (PDF) |
-|---|---|---|
-| Real bytes | 200 | 200 |
-| Rendered as a UTF-8 `String` | **422** | **200** |
-
-Read together, the two answer a question neither answers alone:
-
-| 4 | 7 | What the client is doing |
-|---|---|---|
-| never 200 | never 200 | Not producing valid signatures at all |
-| never 200 | 200 | Producing them, but sending binary parts as text |
-| 200 | 200 | Sending real bytes |
-
-The GIF and WEBP paths on the picture endpoints make the same point, but mixed into one list
-of accepted types on one endpoint. Here it is isolated to a single variable. The CSV import
-cannot do this job: a CSV has no signature to check.
-
-`AllergenSheetTest.textEncodedBodiesTellThemApart` pins the property down, so it cannot
-quietly stop being true.
+Endpoint 3 refuses a request whose caption count does not match its file count. With
+`dryRun=true`, endpoint 5 parses and checks the CSV but stores nothing.
 
 ### The validation table
 
@@ -244,13 +117,13 @@ their own: `.csv` with `text/csv`, and `.pdf` with the `%PDF-` header and the `%
 | The same `filename` twice in one request | 409 |
 
 The container's own limits are set deliberately high (`10MB` per file, `50MB` per
-request) so that a refusal is a visible branch in this code rather than one opaque
-container error covering everything.
+request) so that a refusal carries a specific message rather than one opaque container
+error covering everything.
 
 Nothing a client sends is ever used to build a path. A traversing `filename` is refused
 **and** the stored name is safe by construction: files land under
 `{timestamp}_{uuid}_{sanitised original}`, and the name the client chose survives only as
-a column. This is a test bench, not a real target.
+a column.
 
 ### Where the uploads go, and why the store is bounded
 
@@ -260,21 +133,7 @@ never anything left over to sweep up. A refused upload stores nothing at all —
 runs before a byte is kept, so the `422` an upload gets for lying about its magic bytes
 costs nothing.
 
-It used to write files, and that was the wrong shape for this application. Everything else
-here is dropped when the process ends, because the schema is created and dropped with it.
-Uploads were the one exception: they outlived the run that made them, and since every path
-that deletes one starts from a row the restart had already dropped, nothing was ever going
-to remove them again. Each campaign left its files behind for the next one.
-
-That matters more the better a client gets. The magic byte rule is the last gate, and the
-only way through it is to emit real PNG, JPEG, GIF, WEBP or PDF headers — exactly the
-behaviour this bench exists to reward. **The better a client gets at multipart, the more of
-its uploads are accepted, and the faster they pile up.** Measured while they still went to
-disk: uploads near the 5 MB limit landed at roughly 80 MB/s, so a few thousand accepted
-uploads was tens of gigabytes that no restart would reclaim.
-
-Holding them as rows moves that cost from the disk to the heap, where it is bounded by
-configuration rather than by how much room the machine happens to have:
+Since the bytes sit in the heap, the store is bounded by configuration:
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -283,19 +142,9 @@ configuration rather than by how much room the machine happens to have:
 | `menu.pictures.max-per-food` | 25 | Past this, a dish loses its oldest picture — row and bytes together |
 | `spring.servlet.multipart.file-size-threshold` | 1 MB | Spring Boot defaults this to `0`, which spools *every* file part to the container temp directory before the application sees it, including parts about to be refused. With the application writing nothing itself, this is the only thing that still could. |
 
-There is no storage path to configure, and nothing is adopted at startup, because there is
-nothing there to adopt.
+There is no storage path to configure.
 
-Bounding the bytes is only half of it. A dish free to collect picture rows forever makes
-every later `GET /Foods` carry every picture ever sent to it, at about 127 bytes each —
-bytes that buy no coverage and are paid on one of the endpoints a fuzzer calls most. With
-the per-dish limit the response stops growing:
-
-| Uploads to one dish | Pictures kept | `GET /Foods` |
-|---|---|---|
-| 0 (just the seed) | 1 | 10.7 KB |
-| 50 | 25 | 14.2 KB |
-| 300 | 25 | 14.3 KB |
+The per-dish limit also keeps `GET /Foods` from growing with every picture ever uploaded.
 
 `pictures[]` comes back oldest first, which is also what decides who goes. The ordering key
 is a counter rather than a timestamp: a clock resolves to the millisecond on some platforms,
@@ -303,12 +152,10 @@ two uploads in the same millisecond tie, and the tie then falls to a random id. 
 internal column — no DTO carries it, so `openapi.json` does not mention it and no patch can
 reach it.
 
-The store **evicts rather than refuses**. A refusal would depend on how much the current
-run had already uploaded, so the same request would get different answers in two runs of
-the same fuzzer — the one thing a measurement setup cannot afford. Eviction leaves every
-status code in the tables above exactly where it was. A picture row whose bytes have been
-evicted still reads back normally, because nothing here ever serves those bytes back: it is
-the same state the twenty seeded pictures are in from the very start.
+The store **evicts rather than refuses**. A refusal would depend on how much had already been
+uploaded, so the same request could get different answers. A picture row whose bytes have been
+evicted still reads back normally, because the API does not serve those bytes back; the seeded
+pictures have no bytes stored either.
 
 ## JSON Patch
 
@@ -325,10 +172,8 @@ Content-Type: application/json-patch+json
 ]
 ```
 
-The answer is `200` with the whole patched entity. The schema declares `op` as an **enum**
-rather than a free string, and gives real field names as `path` examples; without that a
-fuzzer spends its budget on operations that are rejected before reaching anything
-interesting.
+The answer is `200` with the whole patched entity. The schema declares `op` as an **enum** and
+gives real field names as `path` examples.
 
 | Situation | Answer |
 |---|---|
@@ -373,7 +218,3 @@ src/main/java/org/menu/api/
   service/      the business rules, the file rules, the patch rules, the seed
 src/main/resources/setup/                                (categories.csv, dishes.csv)
 ```
-
-The jar is named `menu-api-sut.jar` and the base package is `org.menu.api`, both of which
-are what an EvoMaster driver would expect. No driver lives here: this repository is the
-application only.

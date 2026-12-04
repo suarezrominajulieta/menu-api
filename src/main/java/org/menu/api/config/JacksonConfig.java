@@ -17,11 +17,10 @@ public class JacksonConfig {
     @Bean
     public Jackson2ObjectMapperBuilderCustomizer menuJacksonCustomizer() {
         return builder -> {
-            // The .NET original took a property under any capitalisation, and a client written
-            // against it would send "Name" as readily as "name". That stays true here.
+            // A property is accepted under any capitalisation: "Name" as well as "name".
             builder.featuresToEnable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES);
 
-            // An unknown field is ignored rather than refused, again matching the original.
+            // An unknown field is ignored rather than refused.
             builder.featuresToDisable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
 
             // Nulls are serialised. A response that simply omits a field leaves a client

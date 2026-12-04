@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** The ISO 4217 list the .NET original carried, verbatim. Static data; nothing is stored. */
+/** The ISO 4217 list. Static data; nothing is stored. */
 @Service
 public class CurrencyProvider {
 
@@ -187,7 +187,7 @@ public class CurrencyProvider {
         return List.copyOf(BY_CODE.values());
     }
 
-    /** Case insensitive, the way the original was. */
+    /** Case insensitive. */
     public CurrencyDto getByCode(String code) {
         if (code == null) {
             return null;

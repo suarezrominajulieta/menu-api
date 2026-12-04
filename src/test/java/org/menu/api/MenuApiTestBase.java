@@ -54,7 +54,7 @@ public abstract class MenuApiTestBase {
         return withHeader(new byte[]{0x47, 0x49, 0x46, 0x38, 0x39, 0x61});
     }
 
-    /** Bytes that are not any image at all, for the magic byte branch. */
+    /** Bytes that are not any image at all, for the magic byte check. */
     protected static byte[] notAnImage() {
         return "this is plainly not a picture".getBytes(StandardCharsets.UTF_8);
     }

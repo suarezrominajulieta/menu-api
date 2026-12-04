@@ -12,8 +12,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The storage budget, driven against the real tables but without the web layer: what is being
- * checked is that a long run cannot grow without limit, and proving a property of twenty lines
- * through thousands of HTTP requests would be a poor trade.
+ * checked is that the store cannot grow without limit, which over HTTP would take thousands of
+ * requests.
  */
 @DataJpaTest
 class FileStorageServiceTest {

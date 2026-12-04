@@ -337,8 +337,7 @@ public class FoodsController {
             description = """
                     One file part pinned to application/pdf by the encoding block. It has to start \
                     with %PDF- and carry a %%EOF trailer near the end; a second upload replaces the \
-                    first. Its twin is the category icon: same shape, but that one wants a PNG, \
-                    whose signature a text-encoded body cannot carry and this one's can.""")
+                    first.""")
     @ApiResponse(responseCode = "200", description = "The dish, with allergenSheetPath set")
     @ApiResponse(responseCode = "400", description = "The sheet part is missing, empty or nameless",
             content = @Content(schema = @Schema(implementation = ErrorDto.class)))
