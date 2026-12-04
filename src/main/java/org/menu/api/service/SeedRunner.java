@@ -94,7 +94,7 @@ public class SeedRunner implements ApplicationRunner {
         log.info("seeded {} dishes", created.size());
     }
 
-    //same ids on every start, so generated tests can be replayed against a fresh instance
+    // Same ids on every start, so links to the sample data survive a restart.
     private static UUID fixedId(String key) {
         return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
     }

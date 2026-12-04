@@ -68,8 +68,7 @@ public class FoodImportService {
         }
 
         if (dryRun) {
-            // Nothing is written, but the answer is the same shape, so the two paths stay
-            // comparable from outside.
+            // Nothing is written, but the answer is the same shape, so a client can read both alike.
             return new ImportResult(parsed.size(), true, parsed.stream().map(mapper::toDto).toList());
         }
         List<Food> saved = foods.saveAll(parsed);

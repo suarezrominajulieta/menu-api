@@ -18,7 +18,7 @@ Java 21 and Maven are required.
 
 ```bash
 mvn clean package
-java -jar target/menu-api-sut.jar
+java -jar target/menu-api-exec.jar
 ```
 
 The app listens on port 8080; `--server.port=0` picks an ephemeral one. Everything is

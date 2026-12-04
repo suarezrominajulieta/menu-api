@@ -136,7 +136,7 @@ class FileStorageServiceTest {
 
         storage.store(file("a.png", 10));
 
-        // The directory the old disk-backed store used must not reappear.
+        // No pictures directory may appear.
         assertThat(java.nio.file.Files.exists(legacy)).isEqualTo(existedBefore);
     }
 }

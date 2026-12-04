@@ -244,9 +244,6 @@ public class FileValidationService {
 
     /**
      * Whether the first bytes are what the extension promises.
-     *
-     * <p>This is the rule that a client only clears by sending real image bytes rather than
-     * arbitrary text, which is exactly what makes it worth having here.
      */
     private boolean magicBytesMatch(MultipartFile file, String extension) {
         byte[] head = head(file, 12);
@@ -266,8 +263,8 @@ public class FileValidationService {
         try (var stream = file.getInputStream()) {
             return stream.readNBytes(count);
         } catch (IOException e) {
-            // Reading back a part that the container already buffered is not something a client
-            // can provoke, so this is a genuine fault and travels as one.
+            // Reading back a part the container already buffered cannot fail because of the
+            // request, so this is a genuine bug and travels as one.
             throw new UncheckedIOException(e);
         }
     }

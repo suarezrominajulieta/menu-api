@@ -74,7 +74,7 @@
                         <goals><goal>repackage</goal></goals>
                         <configuration>
                             <finalName>menu-api</finalName>
-                            <classifier>sut</classifier>
+                            <classifier>exec</classifier>
                         </configuration>
                     </execution>
                 </executions>

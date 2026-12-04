@@ -43,7 +43,7 @@ public class FoodPicture {
      * <p>A counter rather than a timestamp, because a clock is not fine enough for the job:
      * {@code Instant.now()} resolves to the millisecond on Windows, two uploads in the same
      * millisecond tie, and the tie then falls to a random UUID. The database is dropped at
-     * shutdown, so starting from zero each run is exactly right.
+     * shutdown, so starting from zero each time is fine.
      */
     @Column(nullable = false, updatable = false)
     private long sequence = NEXT.getAndIncrement();

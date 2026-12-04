@@ -12,8 +12,8 @@ import java.util.List;
 /**
  * Reads parts out of a multipart request by hand.
  *
- * <p>Spring can bind them to method parameters, but not in a way that keeps the distinction this
- * API is built to expose: a part only counts as a file when its {@code Content-Disposition}
+ * <p>Spring can bind them to method parameters, but not in a way that keeps one distinction
+ * this API reports: a part only counts as a file when its {@code Content-Disposition}
  * carries a {@code filename}, and a part that arrives without one shows up as an ordinary form
  * field instead. Bound as a parameter that difference turns into whichever error the resolver
  * happens to raise; read here it gets a message of its own.
